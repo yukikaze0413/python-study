@@ -32,7 +32,7 @@
 
 - Commit Hash：
 - Commit Message：
-- 推送状态：已本地提交 / 已推送 GitHub
+- 推送状态：已推送 GitHub
 
 ---
 
