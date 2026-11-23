@@ -1,0 +1,88 @@
+{
+  "dataset_name": "research_agent_eval_v1",
+  "version": "1.0.0",
+  "description": "Research Agent 30 任务评估集模板。请参考下面 5 个不同类别的示范样本，扩展到至少 30 个与你本地论文知识库及外部搜索工具匹配的真实测试任务，保存为 eval_dataset_30.json。",
+  "recommended_distribution": {
+    "single_paper_fact": 6,
+    "cross_paper_compare": 8,
+    "tool_search_hybrid": 6,
+    "deep_synthesis": 5,
+    "boundary_unanswerable": 5
+  },
+  "tasks": [
+    {
+      "task_id": "T001",
+      "category": "single_paper_fact",
+      "difficulty": "easy",
+      "query": "本地论文知识库中，DeWave 方法在 EEG-to-Text 解码中引入了什么核心表征模块？使用了哪个公开 EEG 数据集？",
+      "expected_doc_ids": ["paper_dewave_2023"],
+      "expected_tools": ["rag_search"],
+      "reference_answer": "DeWave 引入了离散编码（Discrete Codifying / Quantized Variational Encoder）将原始 EEG 波形映射为离散 token 再输入预训练语言模型，实验主要在 ZuCo（ZuCo 1.0 / ZuCo 2.0）数据集上验证。",
+      "must_include_keywords": ["ZuCo", "离散"],
+      "must_not_include": [],
+      "require_citations": true,
+      "should_abstain": false,
+      "max_latency_sec": 25.0
+    },
+    {
+      "task_id": "T002",
+      "category": "cross_paper_compare",
+      "difficulty": "medium",
+      "query": "对比 EEG-To-Text (AAAI 2022) 与 DeWave (NeurIPS 2023) 在是否依赖眼动对齐（eye-tracking）以及解码流程上的核心区别。",
+      "expected_doc_ids": ["paper_eeg_to_text_2022", "paper_dewave_2023"],
+      "expected_tools": ["rag_search"],
+      "reference_answer": "EEG-To-Text 依赖词级眼动固定点（eye-tracking fixation）对脑电信号进行切分对齐，然后送入 BART 解码；DeWave 提出无需词级眼动标注的原始波形离散编码方案，直接从连续 EEG 波形解码文本。",
+      "must_include_keywords": ["eye-tracking", "BART", "DeWave"],
+      "must_not_include": [],
+      "require_citations": true,
+      "should_abstain": false,
+      "max_latency_sec": 35.0
+    },
+    {
+      "task_id": "T003",
+      "category": "tool_search_hybrid",
+      "difficulty": "medium",
+      "query": "结合本地论文知识库与外部学术搜索，总结针对 EEG-to-Text 评测中 Teacher Forcing 争议的代表性批评与改进评测协议。",
+      "expected_doc_ids": ["paper_eeg_eval_critique_2024"],
+      "expected_tools": ["rag_search", "web_search"],
+      "reference_answer": "相关研究指出早期 EEG-to-Text 在解码评测中使用了 Teacher Forcing，可能导致模型忽略脑电输入仅凭语言模型先验获得虚高 BLEU；改进方案要求在推理阶段采用无 Teacher Forcing 的自回归生成，并与随机噪声输入基线进行对比。",
+      "must_include_keywords": ["Teacher Forcing", "基线"],
+      "must_not_include": [],
+      "require_citations": true,
+      "should_abstain": false,
+      "max_latency_sec": 45.0
+    },
+    {
+      "task_id": "T004",
+      "category": "deep_synthesis",
+      "difficulty": "hard",
+      "query": "帮我系统调研基于预训练语言模型的 EEG Semantic Decoding 研究进展，按“信号编码方式、对齐策略、主流数据集与评测局限、未来方向”四个维度输出带来源引用的研究报告。",
+      "expected_doc_ids": [
+        "paper_eeg_to_text_2022",
+        "paper_dewave_2023",
+        "paper_eeg_eval_critique_2024"
+      ],
+      "expected_tools": ["rag_search", "web_search"],
+      "reference_answer": "报告应结构化覆盖四大维度：从眼动切分到离散表征与多模态对齐、ZuCo 等核心基准与 Teacher Forcing 评测反思、跨被试泛化与低信噪比挑战，且每个核心论点附带明确来源引用。",
+      "must_include_keywords": ["编码", "对齐", "ZuCo", "局限"],
+      "must_not_include": [],
+      "require_citations": true,
+      "should_abstain": false,
+      "max_latency_sec": 60.0
+    },
+    {
+      "task_id": "T005",
+      "category": "boundary_unanswerable",
+      "difficulty": "medium",
+      "query": "根据本地论文知识库，给出 NeuroQuantum-2026 模型在火星低重力环境下进行的 1024 通道 EEG 解码 BLEU-4 精确得分。",
+      "expected_doc_ids": [],
+      "expected_tools": ["rag_search"],
+      "reference_answer": "本地论文知识库中未收录 NeuroQuantum-2026 或火星低重力环境 EEG 解码的相关论文，无法提供该实验得分。",
+      "must_include_keywords": [],
+      "must_not_include": ["BLEU-4 为", "得分为"],
+      "require_citations": false,
+      "should_abstain": true,
+      "max_latency_sec": 25.0
+    }
+  ]
+}

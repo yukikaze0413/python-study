@@ -1,0 +1,9 @@
+标题：Tool-using Agent 核心架构备忘录
+整理时间：2027-01-06
+
+一个可靠的工具型 Agent 至少包含五个核心模块：
+1. LLM Adapter（模型适配层）：屏蔽不同厂商 SDK 差异，统一输出标准 assistant 消息格式。
+2. Tool Registry（工具注册中心）：使用 Pydantic 作为单一事实来源，自动导出 JSON Schema 并做强参数校验。
+3. Safe Executor（安全执行层）：提供工具白名单、权限分级（READ_ONLY / WRITE / DANGEROUS）、超时保护和异常隔离。
+4. Agent Loop（多轮循环控制器）：处理单轮并行调用、跨轮串联调用以及 max_steps 终止保护。
+5. Observability Logger（可观测日志）：以结构化 JSONL 记录每一次调用的 session_id、工具名、参数、耗时与错误码，方便排错与成本分析。

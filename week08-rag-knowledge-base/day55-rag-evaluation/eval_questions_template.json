@@ -1,0 +1,221 @@
+{
+  "dataset_name": "week08_eeg_paper_rag_eval_v1",
+  "description": "第 8 周论文知识库 20 题 RAG 评测集模板。请复制为 eval_questions.json，保留前 4 道示范题并独立补全 q05-q20（确保覆盖 factual / conceptual / comparison / keyword / unanswerable 五类题型）。",
+  "corpus_sources": [
+    "eeg_decoding_overview.txt"
+  ],
+  "questions": [
+    {
+      "id": "q01",
+      "category": "factual",
+      "answerable": true,
+      "question": "Under strict zero-teacher-forcing evaluation on ZuCo 2.0, what BLEU-1 and ROUGE-1 F1 scores does NeuroBridge-LM (Full) achieve?",
+      "expected_answer": "NeuroBridge-LM (Full) achieves 43.6% BLEU-1 and 34.2% ROUGE-1 F1 on ZuCo 2.0.",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [
+        "43.6",
+        "34.2",
+        "ZuCo 2.0"
+      ],
+      "notes": "示范题 1（英文精确数值题）：可补充填写当前切分下的实际 relevant_chunk_ids。"
+    },
+    {
+      "id": "q02",
+      "category": "conceptual",
+      "answerable": true,
+      "question": "NeuroBridge-LM 采用了什么机制来避免 VQ-VAE 中出现码本坍塌（codebook collapse），最终码本利用率达到了多少？",
+      "expected_answer": "采用指数移动平均（EMA）码本更新和每 500 个训练步重置死码（dead-code reset）机制，将活跃码本利用率提升至 91.4%。",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [
+        "EMA",
+        "dead-code reset",
+        "91.4%"
+      ],
+      "notes": "示范题 2（中文跨语言问英文论文方法原理）。"
+    },
+    {
+      "id": "q03",
+      "category": "keyword",
+      "answerable": true,
+      "question": "What temperature tau is used in Stage 1 InfoNCE contrastive alignment, and how many trainable parameters does the Cross-Modal Semantic Adapter have?",
+      "expected_answer": "Stage 1 InfoNCE uses temperature tau = 0.07, and the 2-layer Cross-Modal Semantic Adapter has 18.4M trainable parameters.",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [
+        "0.07",
+        "18.4M",
+        "InfoNCE"
+      ],
+      "notes": "示范题 3（超参数与专有名词，用于观察 BM25 与 Hybrid 的优势）。"
+    },
+    {
+      "id": "q04",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "NeuroBridge-LM 在 2026 年发布的 Clinical-EEG-Stroke 临床中风数据集上的推理延迟和准确率分别是多少？",
+      "expected_answer": "知识库中未提及 Clinical-EEG-Stroke 数据集及其相关实验指标，系统应诚实拒答。",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "示范题 4（库外陷阱题，用于统计拒答准确率 Abstention Accuracy）。"
+    },
+    {
+      "id": "q05",
+      "category": "factual",
+      "answerable": true,
+      "question": "TODO: 围绕 EEG 信号预处理参数（采样率、带通滤波范围、陷波滤波、ICA 去眨眼）编写第 5 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：4.1 Signal Preprocessing and Artifact Rejection"
+    },
+    {
+      "id": "q06",
+      "category": "factual",
+      "answerable": true,
+      "question": "TODO: 围绕硬件配置与训练超参数（GPU、学习率、训练总时长）编写第 6 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：4.4 Hardware and Training Hyperparameters"
+    },
+    {
+      "id": "q07",
+      "category": "factual",
+      "answerable": true,
+      "question": "TODO: 围绕 ZuCo 1.0/2.0 与 Chinese-EEG-Read 数据集规模编写第 7 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：5.1 Datasets and Evaluation Protocol"
+    },
+    {
+      "id": "q08",
+      "category": "factual",
+      "answerable": true,
+      "question": "TODO: 围绕码本大小 K（256 / 1024 / 4096）消融实验结果编写第 8 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：5.3 Cross-Subject Generalization and Ablation Studies"
+    },
+    {
+      "id": "q09",
+      "category": "factual",
+      "answerable": true,
+      "question": "TODO: 围绕你额外导入的真实 EEG 论文 PDF（或示例论文中某个具体数字）编写第 9 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": ""
+    },
+    {
+      "id": "q10",
+      "category": "conceptual",
+      "answerable": true,
+      "question": "TODO: 用同义改写提问——为什么无创头皮 EEG 做开放词表解码非常困难（三大原因）？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：2. Introduction"
+    },
+    {
+      "id": "q11",
+      "category": "conceptual",
+      "answerable": true,
+      "question": "TODO: 提问——为什么早期 EEG-to-Text 论文的评估结果被 Jo et al. (2024) 指出存在虚高（teacher forcing 隐患）？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：3.1 & 5.1"
+    },
+    {
+      "id": "q12",
+      "category": "conceptual",
+      "answerable": true,
+      "question": "TODO: 提问——什么是 Noise-Input Control 测试，为什么它能验证模型不是在单纯背诵语言模型先验？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：5.1 & 5.2"
+    },
+    {
+      "id": "q13",
+      "category": "conceptual",
+      "answerable": true,
+      "question": "TODO: 提问——NeuroBridge-LM 目前存在哪三大局限性以及脑电隐私防护建议？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：6. Limitations and Ethical Considerations"
+    },
+    {
+      "id": "q14",
+      "category": "comparison",
+      "answerable": true,
+      "question": "TODO: 对比题——对比 EEG-to-Text、DeWave 与 NeuroBridge-LM 在输入依赖（是否需要眼动追踪）与 BLEU-1 上的区别",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：3.1, 3.2 & 5.2"
+    },
+    {
+      "id": "q15",
+      "category": "comparison",
+      "answerable": true,
+      "question": "TODO: 对比题——在 Leave-One-Subject-Out (LOSO) 跨被试实验中，开启 Stage 1 对比对齐与增加 5 分钟无标注校准分别带来了多少提升？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：5.3"
+    },
+    {
+      "id": "q16",
+      "category": "comparison",
+      "answerable": true,
+      "question": "TODO: 对比题——有创脑机接口（ECoG/微电极阵列）与无创头皮 EEG 各自的优缺点是什么？",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：2. Introduction"
+    },
+    {
+      "id": "q17",
+      "category": "comparison",
+      "answerable": true,
+      "question": "TODO: 跨段综合题——总结 NeuroBridge-LM 未来计划探索的三个方向（如 fNIRS 融合、低延迟流式解码等）",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：7. Conclusion"
+    },
+    {
+      "id": "q18",
+      "category": "keyword",
+      "answerable": true,
+      "question": "TODO: 精确术语题——围绕 8 个经典频段（theta1..gamma2）或 TCN + Transformer 窗口长度（200 ms / 100 ms stride）编写第 18 题",
+      "expected_answer": "",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": "参考章节：3.1 或 4.2"
+    },
+    {
+      "id": "q19",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "TODO: 库外陷阱题 2——例如提问论文完全未提及的模型（如 GPT-5 在 ZuCo 2.0 上的 BLEU 分数，或 NeuroBridge-LM 的开源许可证类型）",
+      "expected_answer": "知识库未包含该信息，应诚实拒答。",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": ""
+    },
+    {
+      "id": "q20",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "TODO: 库外陷阱题 3——例如提问受试者的具体平均年龄或脑电帽商业品牌型号（论文未给出）",
+      "expected_answer": "知识库未包含该信息，应诚实拒答。",
+      "relevant_chunk_ids": [],
+      "expected_evidence_keywords": [],
+      "notes": ""
+    }
+  ]
+}

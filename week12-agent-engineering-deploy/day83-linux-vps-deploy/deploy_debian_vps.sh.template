@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Day 83 练习脚手架：Debian VPS 一键部署与健康检查脚本模板
+# 使用方式：
+#   1. 复制为 deploy_debian_vps.sh 并确保换行符为 LF（非 Windows CRLF）
+#   2. 补全下方所有 TODO
+#   3. chmod +x deploy_debian_vps.sh && ./deploy_debian_vps.sh
+
+# 严格模式：任意命令失败即退出(-e)、引用未定义变量报错(-u)、管道任一环节失败即失败(-o pipefail)
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-$(pwd)}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/health}"
+MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-45}"
+
+echo "[1/6] 检查运行目录与前置依赖..."
+cd "$APP_DIR"
+
+# TODO 1: 检查 docker 与 docker compose 命令是否可用；不可用则打印提示并 exit 1
+# 提示: command -v docker >/dev/null 2>&1 || { echo "错误：未安装 docker"; exit 1; }
+
+# TODO 2: 检查 .env 与 docker-compose.yml 是否存在；若 .env 缺失则提示基于 .env.example 创建并退出
+# 提示: if [[ ! -f ".env" ]]; then ... fi
+
+# TODO 3: 检查 .env 文件权限，强制收紧为 600（仅属主可读写）
+# 提示: chmod 600 .env
+
+echo "[2/6] 拉取最新代码（如当前目录为 Git 仓库）..."
+# TODO 4: 若 .git 目录存在，执行 git pull --ff-only 拉取最新代码
+# 提示: if [[ -d ".git" ]]; then git pull --ff-only; fi
+
+echo "[3/6] 校验 Docker Compose 配置..."
+# TODO 5: 运行 docker compose config -q 验证配置语法与必需环境变量
+
+echo "[4/6] 构建镜像并后台启动服务栈..."
+# TODO 6: 运行 docker compose up -d --build --remove-orphans
+
+echo "[5/6] 等待服务健康检查通过 ($HEALTH_URL)..."
+# TODO 7: 编写循环（最多等待 MAX_WAIT_SECONDS 秒，每 3 秒检测一次）：
+#   使用 curl -fsS "$HEALTH_URL" >/dev/null
+#   - 成功则打印健康检查通过并 break
+#   - 超时仍未通过则打印最近 50 行 api 日志（docker compose logs --tail=50 api）并 exit 1
+
+echo "[6/6] 查看服务状态并清理悬空镜像..."
+# TODO 8: 打印 docker compose ps，并执行 docker image prune -f 释放旧镜像磁盘空间
+
+echo "部署流程脚本模板执行完毕！（请先补全全部 TODO 再投入真实部署）"

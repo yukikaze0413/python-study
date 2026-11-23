@@ -1,0 +1,90 @@
+# EEG Semantic Decoding with Pretrained Language Models: Architecture, Benchmarks, and Open Challenges
+
+Authors: Lin Chen, Wei Zhang, Marcus Hale
+Affiliation: NeuroAI Research Lab, Department of Biomedical Engineering & Computer Science
+Published: 2025 (Technical Preprint v2.1)
+Keywords: Electroencephalography (EEG), Brain-to-Text, Semantic Decoding, Pretrained Language Models, Discrete Representation, ZuCo Dataset
+
+## 1. Abstract
+
+Decoding natural language directly from non-invasive scalp electroencephalography (EEG) signals holds significant promise for assistive brain-computer interfaces (BCIs) and cognitive neuroscience. However, raw scalp EEG suffers from low signal-to-noise ratio (SNR), strong inter-subject variability, and poor spatial resolution caused by volume conduction through the skull. Recent advances combine neural signal encoders with pretrained language models (PLMs) such as BART, T5, and LLaMA-family decoders to translate brain activity into open-vocabulary text. In this paper, we present a systematic framework called NeuroBridge-LM, which introduces a two-stage alignment pipeline: (1) a Discrete Codified EEG Tokenizer using Vector Quantized Variational Autoencoders (VQ-VAE) to suppress raw sensor noise, and (2) a Cross-Modal Semantic Adapter that aligns quantized EEG tokens with frozen PLM embeddings via contrastive and autoregressive objectives. On the ZuCo 2.0 natural reading benchmark, NeuroBridge-LM achieves a BLEU-1 score of 43.6% and a ROUGE-1 F1 score of 34.2% under strict zero-teacher-forcing evaluation, outperforming the EEG-to-Text baseline by +3.5 BLEU-1 points while reducing cross-subject performance degradation by 28%. We also analyze the pervasive evaluation pitfall of implicit teacher forcing in prior literature and establish rigorous open-vocabulary evaluation protocols.
+
+## 2. Introduction
+
+Brain-computer interfaces aim to establish a direct communication pathway between human neural activity and external computing devices. Invasive modalities such as electrocorticography (ECoG) and intracortical microelectrode arrays have demonstrated impressive speech decoding accuracy exceeding 60 words per minute, yet they require neurosurgical implantation and carry long-term biocompatibility risks. Non-invasive electroencephalography (EEG), recorded via electrodes placed on the scalp, is portable, inexpensive, and safe for broad clinical deployment.
+
+Despite these practical advantages, open-vocabulary EEG-to-text decoding remains extraordinarily challenging for three primary reasons. First, scalp EEG signals typically range from 10 to 100 microvolts and are easily contaminated by ocular artifacts (eye blinks), electromyographic (EMG) muscle activity, and 50/60 Hz power-line interference. Second, human cortical folding and skull conductivity differ dramatically across individuals, causing a model trained on Subject A to generalize poorly to unseen Subject B—a phenomenon known as cross-subject domain shift. Third, EEG recordings have high temporal resolution (typically 250 Hz to 1000 Hz) but limited spatial resolution compared to fMRI or ECoG, creating a severe modality gap between continuous multi-channel time-series waves and discrete linguistic tokens.
+
+Early EEG decoding studies were restricted to closed-set classification tasks, such as distinguishing 4 motor imagery classes or selecting characters via P300 speller paradigms. While reliable, closed-set paradigms limit communication speed and expressive freedom. The emergence of large pretrained language models (PLMs) has shifted the field toward open-vocabulary semantic decoding, where neural features condition a generative language model to reconstruct complete English or Chinese sentences.
+
+## 3. Related Work
+
+### 3.1 EEG-to-Text and Word-Level Fixation Alignment
+
+Wang and Ji (2022) pioneered open-vocabulary EEG-to-text decoding using the ZuCo dataset, pairing eye-tracking fixation markers with 105-channel scalp EEG segments. Their architecture fed word-level EEG feature vectors (extracted across eight canonical frequency bands: theta1, theta2, alpha1, alpha2, beta1, beta2, gamma1, gamma2) into a multi-layer Transformer encoder, followed by a pretrained BART decoder. Although their study reported BLEU-1 scores above 40%, subsequent audits by Jo et al. (2024) revealed that the original evaluation script inadvertently applied teacher forcing during inference—feeding ground-truth previous tokens into the decoder—which inflated apparent fluency and masked true neural decoding fidelity.
+
+### 3.2 Discrete Neural Encoding (DeWave)
+
+To remove the dependency on eye-tracking markers during inference, Duan et al. (2023) introduced DeWave, which converts raw continuous EEG waveforms into discrete latent codes via a quantized variational encoder before feeding them to BART. Discrete coding acts as an information bottleneck that filters high-frequency sensor noise and stabilizes cross-subject representations. However, DeWave still exhibited noticeable degradation when tested on completely unseen subjects without calibration data, and its codebook utilization collapsed to below 35% when scaled beyond 2048 entries.
+
+## 4. Methodology: NeuroBridge-LM
+
+NeuroBridge-LM is designed to decode open-vocabulary text from raw multi-channel EEG without requiring eye-tracking markers at test time. The pipeline consists of four sequential modules: preprocessing, discrete EEG tokenization, cross-modal semantic alignment, and constrained language decoding.
+
+### 4.1 Signal Preprocessing and Artifact Rejection
+
+Raw EEG recordings are sampled at 500 Hz across 105 scalp channels following the 10-20 international positioning system. We apply a fourth-order Butterworth band-pass filter between 0.5 Hz and 45 Hz to remove slow baseline drift and high-frequency muscle noise, followed by a 50 Hz notch filter to eliminate power-line interference. Independent Component Analysis (ICA) is automatically executed to identify and subtract ocular blink components correlated with EOG reference channels. Finally, each channel is z-score normalized per recording session using a robust median-IQR scaler to mitigate amplitude drift across sessions.
+
+### 4.2 Discrete Codified EEG Tokenizer (VQ-VAE)
+
+Instead of projecting raw continuous EEG frames directly into the language model space, we divide each EEG trial into overlapping 200 ms windows with a 100 ms stride. A 6-layer Temporal Convolutional Network (TCN) coupled with a 4-layer Transformer encoder maps each window into a 512-dimensional continuous latent vector z_e. A Vector Quantization codebook containing K = 1024 learnable prototypes maps z_e to its nearest discrete code z_q via Euclidean distance. To prevent codebook collapse—a known weakness in DeWave—we incorporate Exponential Moving Average (EMA) codebook updates and a dead-code reset mechanism that re-initializes unused entries every 500 training steps. Under this strategy, active codebook utilization reaches 91.4%.
+
+### 4.3 Cross-Modal Semantic Adapter
+
+To bridge the semantic gap between discrete EEG tokens and natural language representations, we freeze the backbone weights of a pretrained BART-large (406M parameters) decoder and train a lightweight 2-layer Cross-Modal Semantic Adapter (18.4M trainable parameters). Training proceeds in two stages:
+- Stage 1 (Contrastive Alignment): We align pooled EEG sequence embeddings with sentence embeddings generated by a frozen text encoder using an InfoNCE contrastive loss (temperature tau = 0.07). This forces semantically similar brain states—even from different subjects—to cluster closely in the shared latent space.
+- Stage 2 (Autoregressive Reconstruction): We optimize token-level cross-entropy loss together with a semantic consistency penalty computed via cosine distance between generated hidden states and ground-truth sentence embeddings. Crucially, Stage 2 uses scheduled sampling so the decoder learns to recover from its own prediction errors without relying on teacher forcing at test time.
+
+### 4.4 Hardware and Training Hyperparameters
+
+All models were trained on 2 NVIDIA A100 (80GB) GPUs using PyTorch 2.3 with mixed precision (bfloat16). We used the AdamW optimizer with a peak learning rate of 3e-4 for Stage 1 (30 epochs, batch size 64) and 5e-5 for Stage 2 (25 epochs, batch size 32), linear warmup over the first 10% of steps, and cosine learning rate decay. Total end-to-end training time for the full ZuCo 2.0 split was approximately 14.5 hours.
+
+## 5. Experiments and Results
+
+### 5.1 Datasets and Evaluation Protocol
+
+We evaluate NeuroBridge-LM on two benchmark datasets:
+1. ZuCo 1.0 & ZuCo 2.0 (Zurich Cognitive Language Processing Corpus): Simultaneous EEG and eye-tracking recordings collected from 18 healthy native English speakers reading natural sentences from Wikipedia biographies and movie reviews. Total corpus size: 1,107 unique sentences across Normal Reading (NR) and Task-Specific Reading (TSR) paradigms.
+2. Chinese-EEG-Read (internal validation split): 12 native Mandarin speakers reading 600 short news headlines recorded with a 64-channel cap at 500 Hz.
+
+To avoid the teacher-forcing inflation bug documented in prior work, all reported test metrics use strict autoregressive greedy or beam search decoding (beam width = 4) starting solely from the `<BOS>` token, with zero access to ground-truth target prefixes. We also report a "Noise-Input Control" test, where real EEG inputs are replaced with Gaussian white noise; a trustworthy EEG decoder must score significantly higher on real EEG than on Gaussian noise.
+
+### 5.2 Quantitative Comparison on ZuCo 2.0 (Strict No-Teacher-Forcing)
+
+| Model | Input Mode | BLEU-1 (%) | BLEU-4 (%) | ROUGE-1 F1 (%) | BERTScore F1 (%) | Noise Control BLEU-1 (%) |
+|---|---|---:|---:|---:|---:|---:|
+| EEG-to-Text (Wang & Ji, re-evaluated) | Word-level (Eye-tracking) | 40.1 | 6.8 | 30.1 | 81.2 | 38.4 |
+| DeWave (Duan et al., re-evaluated) | Raw EEG (No eye-tracking) | 41.3 | 7.4 | 31.8 | 82.6 | 37.9 |
+| NeuroBridge-LM (Ours, w/o Contrastive) | Raw EEG (No eye-tracking) | 41.9 | 7.9 | 32.5 | 83.1 | 36.2 |
+| NeuroBridge-LM (Ours, Full) | Raw EEG (No eye-tracking) | 43.6 | 9.2 | 34.2 | 85.4 | 35.8 |
+
+Key observations from Table 1:
+1. Under strict no-teacher-forcing evaluation, NeuroBridge-LM (Full) achieves 43.6% BLEU-1 and 9.2% BLEU-4, improving over re-evaluated EEG-to-Text by +3.5 BLEU-1 and over DeWave by +2.3 BLEU-1.
+2. Crucially, the gap between Real EEG (43.6% BLEU-1) and Gaussian Noise Control (35.8% BLEU-1) widens to +7.8 points for NeuroBridge-LM, compared to only +1.7 points for the original EEG-to-Text baseline. This demonstrates that NeuroBridge-LM genuinely extracts semantic signal from brain activity rather than merely memorizing language model priors.
+
+### 5.3 Cross-Subject Generalization and Ablation Studies
+
+We conduct a Leave-One-Subject-Out (LOSO) experiment on ZuCo 2.0, holding out 3 completely unseen test subjects during training. Without Stage 1 contrastive alignment, BLEU-1 drops from 41.9% (within-subject) to 34.1% (unseen subjects), a relative drop of 18.6%. When Stage 1 InfoNCE alignment and EMA codebook reset are enabled, unseen-subject BLEU-1 reaches 37.8%, cutting the cross-subject degradation by 28%. Furthermore, adding just 5 minutes of unlabeled subject calibration data for unsupervised VQ-VAE fine-tuning recovers unseen-subject BLEU-1 to 40.5%.
+
+An ablation on codebook size K shows that K = 1024 yields the highest validation ROUGE-1 F1 (34.2%). Smaller codebooks (K = 256) under-represent lexical diversity (ROUGE-1: 31.4%), while overly large codebooks (K = 4096) suffer from sparse updates and lower utilization (62.1%, ROUGE-1: 33.0%).
+
+## 6. Limitations and Ethical Considerations
+
+Despite measurable progress, three major limitations persist:
+1. Domain Narrowing: Current models perform best on biographical and news sentences structurally similar to ZuCo. Zero-shot decoding of spontaneous inner speech (imagined speech without visual reading stimuli) remains far below practical conversational thresholds.
+2. Language Model Prior Dominance: Even with a +7.8 BLEU-1 margin over Gaussian noise, pretrained decoders still rely heavily on statistical language priors, occasionally hallucinating fluent but factually inverted proper nouns (e.g., substituting "London" for "Paris").
+3. Neural Privacy: Scalp EEG carries biometric signatures capable of identifying individuals and inferring affective states. Any deployed BCI system must enforce local on-device preprocessing, explicit user consent, and strict data encryption.
+
+## 7. Conclusion
+
+NeuroBridge-LM demonstrates that combining EMA-stabilized discrete EEG tokenization with two-stage contrastive-autoregressive language alignment significantly improves open-vocabulary brain-to-text decoding under rigorous, leak-free evaluation. Future work will explore multimodal fusion with functional near-infrared spectroscopy (fNIRS), lightweight streaming decoders for sub-300 ms latency, and personalized retrieval-augmented prompting to reduce proper-noun hallucinations.

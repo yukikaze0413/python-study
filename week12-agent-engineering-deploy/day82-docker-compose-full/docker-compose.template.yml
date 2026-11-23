@@ -1,0 +1,84 @@
+# Day 82 练习脚手架：FastAPI + PostgreSQL + Redis 完整 Docker Compose 模板
+# 使用方式：
+#   1. 复制为 docker-compose.yml（与 Dockerfile、.env 同目录）
+#   2. 补全所有 TODO 后执行：docker compose config 检查语法
+#   3. 启动服务栈：docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: research_agent_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agent_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中配置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-research_agent}
+    # TODO 1: 本地调试如需连数据库，建议仅绑定宿主机回环地址 127.0.0.1，避免公网暴露 5432 端口
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # TODO 2: 挂载命名卷实现 PostgreSQL 数据持久化
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # TODO 3: 确认健康检查命令与上面的环境变量一致
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agent_user} -d ${POSTGRES_DB:-research_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - agent_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: research_agent_redis
+    restart: unless-stopped
+    # TODO 4: 配置最大内存上限与 LRU 淘汰策略，防止缓存撑爆服务器内存
+    # 提示：如启用密码认证，可加上 --requirepass ${REDIS_PASSWORD} 并同步更新 healthcheck 与 REDIS_URL
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - agent_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: research_agent_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # TODO 5: 关键！容器内部通过 Compose 服务名（postgres / redis）通信，而非 127.0.0.1
+      # 请根据你使用的 SQLAlchemy/psycopg 驱动核对连接串协议前缀
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agent_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-research_agent}
+      REDIS_URL: redis://redis:6379/0
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      # TODO 6: 生产 VPS 若前置了 Nginx 反代，可改为 "127.0.0.1:8000:8000" 仅允许本机 Nginx 访问
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # TODO 7: 若 Agent 需要持久化生成的只读/输出文件目录，可取消注释并挂载安全沙箱目录
+    # volumes:
+    #   - ./workspace_data:/app/workspace_data
+    networks:
+      - agent_net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  agent_net:
+    driver: bridge

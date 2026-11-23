@@ -1,0 +1,40 @@
+# Day 82 练习脚手架：FastAPI + Agent 后端 Dockerfile 模板
+# 使用方式：复制到你的项目根目录并重命名为 Dockerfile，补全其中的 TODO。
+
+# TODO 1: 选择固定版本的精简 Python 镜像（推荐 python:3.11-slim 或 python:3.12-slim）
+FROM python:3.11-slim
+
+# 禁止生成 .pyc 文件，并确保 stdout/stderr 日志实时输出到 docker logs
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# TODO 2: 如项目依赖 psycopg/编译工具或需要 curl 做容器内健康检查，按需安装最小系统依赖并清理 apt 缓存
+# 提示：
+# RUN apt-get update && apt-get install -y --no-install-recommends curl \
+#     && rm -rf /var/lib/apt/lists/*
+
+# TODO 3: 利用构建层缓存 —— 先只复制依赖文件并安装依赖，再复制业务代码
+# 提示：如果你使用 pyproject.toml / uv，请对应调整这里的命令
+COPY requirements.txt /app/requirements.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+
+# TODO 4: 复制项目源代码（务必配合项目根目录的 .dockerignore，排除 .env / .git / .venv / __pycache__）
+COPY . /app
+
+# TODO 5: 创建非 root 用户 appuser 并授予 /app 目录权限，提升容器安全性
+# 提示：
+# RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+# USER appuser
+
+EXPOSE 8000
+
+# TODO 6: 可选 —— 添加容器级 HEALTHCHECK，周期性探测 /health 端点
+# HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+#   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" || exit 1
+
+# TODO 7: 将 app.main:app 替换为你实际的 FastAPI 应用入口模块路径
+# 注意：容器内必须绑定 0.0.0.0，否则宿主机无法访问！
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

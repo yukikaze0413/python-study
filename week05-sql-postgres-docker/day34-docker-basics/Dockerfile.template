@@ -1,0 +1,52 @@
+# ============================================================================
+# Day 34 练习：FastAPI 项目 Dockerfile 模板
+# ============================================================================
+# 使用说明：
+#   1. 将本文件复制到你的 Task Management API 项目根目录并重命名为 Dockerfile
+#   2. 逐项补全下面的 TODO，然后执行：
+#        docker build -t task-api:dev .
+#        docker run -d --name task-api -p 8000:8000 -e DATABASE_URL="..." task-api:dev
+# ============================================================================
+
+# TODO 1: 选择合适且带明确版本号的官方 Python 基础镜像（推荐 python:3.11-slim 或 python:3.12-slim）
+# 提示：尽量不要用 latest 或体积极大的完整版镜像
+# FROM ...
+
+
+# TODO 2: 设置容器内常用 Python 环境变量
+#   - PYTHONDONTWRITEBYTECODE=1  （不生成 .pyc 文件，减少垃圾文件）
+#   - PYTHONUNBUFFERED=1         （实时输出日志到 docker logs，避免被缓冲）
+# ENV ...
+
+
+# TODO 3: 设置容器内的工作目录为 /app
+# WORKDIR ...
+
+
+# TODO 4: 先只拷贝依赖清单文件（requirements.txt），再利用 pip 安装依赖
+# 思考：为什么要分成两步（先拷贝 requirements.txt，最后才 COPY . .）？
+# 提示：pip install 建议加上 --no-cache-dir 减小镜像体积
+# COPY ...
+# RUN ...
+
+
+# TODO 5: 拷贝项目源代码到工作目录
+# 提醒：务必配合 .dockerignore，避免把 .venv / .env / .git / __pycache__ 打包进镜像！
+# COPY ...
+
+
+# TODO 6（安全进阶，推荐完成）: 创建非 root 用户并切换运行身份
+# 提示：
+#   RUN adduser --disabled-password --gecos "" appuser \
+#       && chown -R appuser:appuser /app
+#   USER appuser
+
+
+# TODO 7: 声明容器对外暴露的端口 8000
+# EXPOSE ...
+
+
+# TODO 8: 配置容器启动命令（使用 JSON 数组 exec 形式启动 uvicorn）
+# 关键坑点提醒：--host 必须写成 0.0.0.0（不能是 127.0.0.1），否则宿主机无法访问！
+# 示例结构：CMD ["uvicorn", "<你的模块路径>:app", "--host", "0.0.0.0", "--port", "8000"]
+# CMD [...]
