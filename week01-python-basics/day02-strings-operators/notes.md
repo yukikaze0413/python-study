@@ -16,8 +16,8 @@
 
 ## 二、仍然模糊 / 卡壳的地方
 
-- 
-- 
+- 列表与字典的创建
+- .join\\.append
 
 ---
 
@@ -35,7 +35,7 @@
 
 - Commit Hash：
 - Commit Message：
-- 推送状态：已本地提交 / 已推送 GitHub
+- 推送状态：已推送 GitHub
 
 ---
 
