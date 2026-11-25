@@ -25,7 +25,18 @@ def evaluate_grade(score):
         其他               -> None
     """
     # TODO: 使用 if / elif / else 实现边界检查与等级返回
-    pass
+    if 90 <= score <= 100:
+        return 'A'
+    elif 80 <= score < 90:
+        return 'B'
+    elif 70 <= score < 80:
+        return 'C'
+    elif 60 <= score < 70:
+        return 'D'
+    elif 0 <= score < 60:
+        return 'F'
+    else:
+        return None
 
 
 def run_grade_evaluator():
@@ -39,6 +50,36 @@ def run_grade_evaluator():
     # 5. 打印成绩与等级，并更新各项统计值（提示：highest/lowest 初始可设为 None）
     # 6. 循环结束后，若 valid_count > 0，打印有效人数、平均分、最高分、最低分、及格率；
     #    否则提示“未输入任何有效成绩”。
+    valid_count = 0
+    highest = 0
+    lowest = 100
+    total_score = 0
+    pass_count = 0
+    while True:
+        usr_input=input().strip()
+        if usr_input.lower() == 'q':
+            break
+        try:
+            score = float(usr_input)
+        except ValueError:
+            print("输入无效，请重新输入")
+            continue
+        if evaluate_grade(score) != None :
+            valid_count= valid_count+1
+            if score >= highest:
+                highest = score
+            if score <= lowest:
+                lowest = score
+            total_score = total_score + score
+            if score >= 60:
+                pass_count = pass_count+1
+        else:
+            print("请输入正确的分数")
+            continue
+    if valid_count > 0 :
+        print(f"有效人数：{valid_count}\n平均分：{total_score/valid_count:.2f}\n最高分：{highest}\n最低分：{lowest}\n及格率：{pass_count/valid_count:.2f}")
+    else:
+        print("未输入任何有效成绩")
     print("请先完成 run_grade_evaluator() 中的 TODO！")
 
 
@@ -60,6 +101,32 @@ def play_guessing_game(max_attempts=7):
     #    - 偏大：提示“太大了”
     #    - 偏小：提示“太小了”
     # 8. 如果循环结束仍未猜中，打印失败提示并揭晓 secret
+    while attempts< max_attempts :      
+        print(f"这是第{attempts+1}次尝试")
+        ans =input().strip().lower()
+        if ans == 'q':
+            print(f"答案是：{secret}")
+            return None
+        try:
+            ans_int = int(ans)
+        except ValueError:
+            print("请输入整数")
+            continue
+        if ans_int <= 0 or ans_int >100:
+            print("超出范围")
+            continue
+        elif ans_int < secret:
+            print("小了")
+            attempts += 1
+        elif ans_int > secret:
+            print("大了")
+            attempts += 1
+        else :
+            print(f"恭喜猜中，用了{attempts+1}次")
+            return None
+    print(f"挑战失败，答案是{secret}")
+    return None
+            
     print(f"（调试提示：secret 已生成，但游戏逻辑待实现）")
     _ = (secret, attempts)  # 实现后删除此行
 
