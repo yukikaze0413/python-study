@@ -52,6 +52,15 @@ with open("demo.txt", "r", encoding="utf-8") as f:
 
 > **Windows 必记铁律**：Windows 默认文件编码常是 `gbk`，读写中文文件时**必须显式写 `encoding="utf-8"`**，否则极易遇到 `UnicodeDecodeError` 或中文乱码！
 
+**常用文件打开模式速查**：
+
+| 模式 | 含义 | 文件不存在时 | 文件已存在时 |
+|---|---|---|---|
+| `"r"` | 只读（默认） | 报 `FileNotFoundError` | 从开头读取 |
+| `"w"` | 覆盖写入 | 自动创建新文件 | **清空原内容**再写入（慎用！） |
+| `"a"` | 追加写入 | 自动创建新文件 | 保留原内容，从末尾继续写入 |
+| `"x"` | 独占创建写入 | 自动创建新文件 | 报 `FileExistsError`（防误覆盖） |
+
 ---
 
 ### 2. 文件路径与 `pathlib.Path`
@@ -68,8 +77,15 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "students.json"  # 用 / 拼接路径，Windows/Linux 全兼容！
 
 print("数据文件完整路径：", DATA_FILE)
+print("文件名：", DATA_FILE.name)          # students.json
+print("后缀名：", DATA_FILE.suffix)        # .json
 print("文件是否存在：", DATA_FILE.exists())
+
+# 如果需要提前确保某个子目录存在（已存在也不会报错）
+# (BASE_DIR / "backups").mkdir(parents=True, exist_ok=True)
 ```
+
+> **提示**：Python 的 `open()` 可以**直接接收 `Path` 对象**（如 `open(DATA_FILE, "r", encoding="utf-8")`），不需要手动套一层 `str(DATA_FILE)`。
 
 ---
 
@@ -80,9 +96,37 @@ JSON（JavaScript Object Notation）是当今前后端接口、配置文件、LL
 **JSON 与 Python 类型的对应关系**：
 - JSON 对象 `{ "key": "value" }` <-> Python `dict`（注意 JSON 键名必须用**双引号**！）
 - JSON 数组 `[1, 2, 3]` <-> Python `list`
+- JSON 字符串 `"abc"` / 数字 `123` / `3.14` <-> Python `str` / `int` / `float`
 - JSON `true` / `false` / `null` <-> Python `True` / `False` / `None`
 
-**四个核心函数（记住带 `s` 的是 string 字符串，不带 `s` 的是文件对象）**：
+#### 四个核心函数详解（两组对比）
+
+记住一个核心口诀就能彻底分清：
+- **不带 `s`**：操作**文件对象**（file）
+- **带 `s`**：操作**字符串**（**s**tring）
+- **`dump` / `dumps`**：**序列化**（Python 对象 → JSON，把内存数据“倒”出去）
+- **`load` / `loads`**：**反序列化**（JSON → Python 对象，把外部数据“载”进来）
+
+| 函数 | 方向 | 输入参数 | 返回值 | 典型场景 |
+|---|---|---|---|---|
+| `json.dump(obj, fp, ...)` | Python → JSON 文件 | Python 对象 + 文件对象 `f` | `None`（直接写入文件） | 保存配置、学生数据持久化 |
+| `json.load(fp)` | JSON 文件 → Python | 文件对象 `f` | Python 对象（`dict`/`list` 等） | 启动程序时读取本地 `.json` 文件 |
+| `json.dumps(obj, ...)` | Python → JSON 字符串 | Python 对象 | `str`（JSON 格式字符串） | 发 HTTP/API 请求、打日志、调试美化打印 |
+| `json.loads(s)` | JSON 字符串 → Python | `str`（JSON 格式字符串） | Python 对象（`dict`/`list` 等） | 解析接口/LLM 返回的 JSON 文本 |
+
+#### （1）文件读写组：`json.dump()` 与 `json.load()`
+
+- **`json.dump(obj, fp, *, ensure_ascii=True, indent=None, sort_keys=False)`**
+  - `obj`：要保存的 Python 对象（通常是 `list` 或 `dict`）。
+  - `fp`：由 `open(..., "w", encoding="utf-8")` 打开的**文件对象**（**不是**文件名字符串）。
+  - `ensure_ascii=False`：默认 `True` 会把中文转义成 `\u6797\u6653`，设为 `False` 才能正常显示中文。
+  - `indent=2`：缩进空格数；不传时内容挤在一行，设为 `2` 或 `4` 后排版清晰可读。
+  - `sort_keys=True`：按字典 key 字母顺序输出（方便人工比对或 Git diff）。
+  - **返回值**：`None`（结果直接写入文件，不要用变量去接它的返回值）。
+- **`json.load(fp)`**
+  - `fp`：由 `open(..., "r", encoding="utf-8")` 打开的**文件对象**。
+  - **返回值**：还原后的 Python 对象。
+  - **常见异常**：文件为空或语法损坏时抛 `json.JSONDecodeError`；误传文件名字符串会抛 `AttributeError`。
 
 ```python
 import json
@@ -94,19 +138,46 @@ records = [
 
 # 1. 写入 JSON 文件：json.dump(数据, 文件对象, ...)
 with open("students_demo.json", "w", encoding="utf-8") as f:
-    # ensure_ascii=False 让中文正常显示而不是 \u6797\u6653
-    # indent=2 让 JSON 缩进排版清晰可读
     json.dump(records, f, ensure_ascii=False, indent=2)
 
 # 2. 读取 JSON 文件：json.load(文件对象)
 with open("students_demo.json", "r", encoding="utf-8") as f:
     loaded = json.load(f)
 print(type(loaded), loaded[0]["name"])  # <class 'list'> 林晓
-
-# 3. 与字符串互转：dumps / loads（后续调用 LLM API 解析 JSON 响应天天用！）
-json_str = json.dumps(records, ensure_ascii=False)
-parsed_back = json.loads(json_str)
 ```
+
+#### （2）字符串互转组：`json.dumps()` 与 `json.loads()`
+
+不涉及本地文件、只在内存里做文本转换（如解析 API/LLM 响应、构造请求体、打印复杂字典）时使用这一组：
+
+- **`json.dumps(obj, *, ensure_ascii=True, indent=None, sort_keys=False)`**
+  - 参数与 `json.dump()` 相同，只是**少了 `fp` 文件对象**；返回转换后的 JSON 格式 `str`。
+  - **调试小技巧**：`print(json.dumps(data, ensure_ascii=False, indent=2))` 可以把嵌套很深的字典/列表漂漂亮亮地打印出来。
+- **`json.loads(s)`**
+  - 接收一个 JSON 格式的 `str`（或 `bytes`），返回解析后的 Python 对象。
+
+```python
+# 3. Python 对象 -> JSON 字符串
+json_str = json.dumps(records, ensure_ascii=False, indent=2)
+print(type(json_str))  # <class 'str'>
+
+# 4. JSON 字符串 -> Python 对象（后续调用 LLM API 解析 JSON 响应天天用！）
+raw_reply = '{"id": "S001", "name": "林晓", "passed": true, "note": null}'
+parsed = json.loads(raw_reply)
+print(parsed["passed"], parsed["note"])  # True None
+```
+
+#### （3）底层关系与容易踩坑的细节
+
+1. **两组函数本质等价**：`json.dump(obj, f)` ≈ `f.write(json.dumps(obj))`，`json.load(f)` ≈ `json.loads(f.read())`。读写文件优先用 `dump`/`load`，更简洁省内存。
+2. **部分类型转换不可逆 / 不支持**：
+   - Python 的 `tuple`（元组）写入 JSON 后会变成数组，再 `load` 回来会变成 `list`。
+   - Python 字典的整数 key（如 `{1: "a"}`）写入 JSON 后会变成字符串 key（`{"1": "a"}`）。
+   - `set`（集合）、`datetime` 或自定义类对象默认无法直接序列化，会报 `TypeError: Object of type ... is not JSON serializable`，需先手动转为 `list`/`str`/`dict`。
+3. **JSON 语法比 Python 字典严格**：
+   - 键名和字符串**必须用双引号 `"`**，不能用单引号 `'`。
+   - 最后一个元素后面**不能有多余的逗号**（如 `{"a": 1,}` 会报 `JSONDecodeError`）。
+   - 标准 JSON **不支持注释**（不能写 `#` 或 `//`）。
 
 ---
 
@@ -125,7 +196,8 @@ def safe_read_json(file_path):
         print(f"提示：文件 {file_path} 不存在，将使用空列表初始化。")
         return []
     except json.JSONDecodeError as err:
-        print(f"警告：JSON 格式损坏（第 {err.lineno} 行），请检查文件内容！")
+        # err.lineno / err.colno / err.msg 可以精准指出 JSON 哪一行哪一列出错
+        print(f"警告：JSON 格式损坏（第 {err.lineno} 行第 {err.colno} 列：{err.msg}），请检查文件内容！")
         return []
     except OSError as err:
         print(f"文件读取失败：{err}")
@@ -139,9 +211,30 @@ def safe_read_json(file_path):
         print("--- 文件读取流程结束 ---")
 ```
 
+**同一分支捕获多种异常**（用元组括起来）：
+
+```python
+try:
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+except (OSError, TypeError) as err:
+    print(f"保存失败：{err}")
+```
+
+**今日高频异常类型速查**：
+
+| 异常类型 | 常见触发场景 |
+|---|---|
+| `FileNotFoundError` | 以 `"r"` 模式打开不存在的文件（它是 `OSError` 的子类，应写在 `OSError` 之前） |
+| `json.JSONDecodeError` | 空文件、单引号、末尾多余逗号等非法 JSON 文本 |
+| `OSError` | 权限不足（`PermissionError`）、路径是目录、磁盘空间不足等系统 I/O 错误 |
+| `TypeError` | `json.dump()` 遇到不可序列化的对象（如 `set`、`datetime`） |
+| `ValueError` | 用户输入 `"abc"` 时执行 `float("abc")` 转换成绩失败 |
+
 > **异常处理的黄金法则**：
 > 1. **永远优先捕获具体异常**（如 `ValueError`、`FileNotFoundError`、`json.JSONDecodeError`），不要动不动写裸 `except:` 把真正的代码 Bug 悄悄吞掉！
-> 2. `try` 块里只放**可能出错的那几行代码**，不要把整个 `main()` 100 行全包在一个 `try` 里。
+> 2. **子类异常写在父类之前**：例如 `FileNotFoundError` 是 `OSError` 的子类，如果把 `except OSError:` 写在前面，`except FileNotFoundError:` 永远不会被执行到。
+> 3. `try` 块里只放**可能出错的那几行代码**，不要把整个 `main()` 100 行全包在一个 `try` 里。
 
 ---
 

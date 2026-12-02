@@ -1,0 +1,32 @@
+[
+  {
+    "id": "S001",
+    "name": "林晓",
+    "subject": "Python",
+    "score": 92.5
+  },
+  {
+    "id": "S002",
+    "name": "陈宇",
+    "subject": "Algorithms",
+    "score": 85.0
+  },
+  {
+    "id": "S003",
+    "name": "苏晚",
+    "subject": "Python",
+    "score": 96.0
+  },
+  {
+    "id": "S004",
+    "name": "周明",
+    "subject": "Database",
+    "score": 78.5
+  },
+  {
+    "id": "S005",
+    "name": "徐晨",
+    "subject": "Database",
+    "score": 100
+  }
+]

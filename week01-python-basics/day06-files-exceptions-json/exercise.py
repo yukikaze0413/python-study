@@ -34,9 +34,26 @@ def load_students(file_path):
     #    - json.JSONDecodeError as e: 打印报错位置/原因，返回 []
     #    - OSError as e: 打印读取失败原因，返回 []
     # 5. 在 else 中打印“已加载 N 条学生记录”并返回 data
-    print(f"TODO: 请实现 load_students({file_path})")
-    return []
-
+    try:
+        with open(file_path,"r",encoding="utf-8") as f:
+            data = json.load(f)
+            if not isinstance(data,list):
+                print("数据格式错误")
+                return []
+    except FileNotFoundError:
+        print("未找到文件")
+        return []
+    except json.JSONDecodeError as e:
+        print(f"读取失败:{e}")
+        return []
+    except OSError as e:
+        print(f"读取失败：{e}")
+        return []
+    else:
+        n = len(data)
+        print(f"已加载{n}条学生记录")
+        return data
+        
 
 def save_students(file_path, students):
     """将学生列表以 UTF-8、可读缩进格式保存到 JSON 文件。成功返回 True，失败返回 False。"""
@@ -47,8 +64,16 @@ def save_students(file_path, students):
     # 3. 捕获 (OSError, TypeError) as e，打印错误并返回 False
     # 4. 正常写入后返回 True
     # 5. 在 finally 中打印一条简短的状态日志（体会 finally 的执行时机）
-    print(f"TODO: 请实现 save_students({file_path}, ...)")
-    return False
+    try:
+        with open(file_path,"w",encoding = "utf-8") as f:
+            json.dump(students,f,ensure_ascii=False,indent=2)
+    except (OSError,TypeError) as e:
+        print(f"写入出错：{e}")
+        return False
+    else:
+        return True
+    finally:
+        print("写入处理完成")
 
 
 # ============================================================
@@ -58,13 +83,30 @@ def save_students(file_path, students):
 def find_student(students, student_id):
     """按学号查找学生字典，不存在返回 None。"""
     # TODO: 忽略大小写匹配 student_id
-    pass
+    for s in students:
+        if student_id.strip().lower() == s["id"].lower():
+            return s
+    return None
 
 
 def add_student(students, student_id, name, subject, score):
     """添加学生记录，返回 (bool, str)。"""
     # TODO: 校验字段非空、学号不重复、0 <= score <= 100，合法则追加到 students
-    pass
+    if  find_student(students,student_id):
+        return (False,"学号已存在")
+    s = {
+        "id":student_id.strip(),
+        "name":name.strip(),
+        "subject":subject.strip(),
+        "score":score,
+    }
+    if not s["id"] or not s["name"] or not s["subject"]:
+        return (False,"输入不能为空")
+    if 0 <= score <= 100:
+        students.append(s)
+        return(True,"已成功添加")
+    else: 
+        return(False,"请输入合法分数")
 
 
 def update_student_score(students, student_id, new_score):
@@ -73,13 +115,24 @@ def update_student_score(students, student_id, new_score):
     # 1. 校验 0 <= new_score <= 100
     # 2. 调用 find_student 查找，不存在返回 (False, "未找到该学号")
     # 3. 更新 student["score"] = new_score 并返回 (True, "成绩已更新")
-    pass
+    if 0<= new_score <= 100:
+        result = find_student(students,student_id)
+        if result:
+            result["score"] = new_score
+            return (True,"成绩已更新")
+        else:
+            return (False,"未找到该学号")
+    else:
+        return (False,"请输入合法分数")
 
 
 def delete_student(students, student_id):
     """按学号删除学生，返回被删除的字典或 None。"""
     # TODO: 查找并 pop 删除
-    pass
+    for i,s in enumerate(students) :
+        if s["id"].lower() == student_id.strip().lower():
+            return students.pop(i)
+    return None
 
 
 def import_sample_data(students, sample_path):
@@ -88,8 +141,18 @@ def import_sample_data(students, sample_path):
     # 1. 调用 load_students(sample_path) 读取示例列表
     # 2. 遍历示例列表，对每条记录若学号尚不存在，则调用 add_student 添加并计数
     # 3. 返回新增导入的数量
-    pass
-
+    data = load_students(sample_path)
+    students_id = []
+    for s in students:
+        students_id.append(s["id"]) 
+    count =0
+    for s in data:
+        if not s["id"] in students_id:
+            flag, _ = add_student(students,s["id"],s["name"],s["subject"],s["score"])
+            if flag:
+                count +=1
+    return count
+          
 
 # ============================================================
 # 3. 交互层
@@ -101,15 +164,27 @@ def print_students(students):
         print("当前没有任何学生记录。")
         return
     # TODO: 按成绩降序格式化打印学号、姓名、科目、成绩
-    for s in students:
+    sorted_students = sorted(students, key = lambda s:s["score"],reverse=True)
+    for s in sorted_students:
         print(s)
 
 
 def read_valid_score(prompt="请输入成绩 (0~100)："):
     """循环读取一个 0~100 的合法浮点数成绩。"""
     # TODO: 用 try / except ValueError 处理非数字输入，并校验 0 <= score <= 100
-    pass
-
+    while True:
+        try :
+            score=float(input(prompt))
+            if 0 <= score <= 100:
+                print("已读取")
+                return score
+            else:
+                print("请输入正确分数")
+                continue
+        except ValueError:
+            print("请输入合法数字")
+            continue
+        
 
 def main():
     print(f"数据文件路径：{DATA_FILE}")
@@ -135,19 +210,41 @@ def main():
             print_students(students)
         elif choice == "2":
             # TODO: 读取输入 -> 调用 add_student -> 若成功则立即 save_students(DATA_FILE, students)
-            print("TODO: 请完成添加学生交互分支")
+            add_id = input("请输入学号")
+            add_name = input("请输入姓名")
+            add_subject = input("请输入科目")
+            add_score= read_valid_score()
+            flag,inf_str= add_student(students,add_id,add_name,add_subject,add_score)
+            if flag:
+                save_students(DATA_FILE,students)
+            else:
+                print(inf_str)
         elif choice == "3":
             # TODO: 读取学号与新成绩 -> 调用 update_student_score -> 若成功则立即 save_students
-            print("TODO: 请完成修改成绩交互分支")
+            new_id = input ("请输入学号")
+            new_score = read_valid_score()
+            flag,inf_str = update_student_score(students,new_id,new_score)
+            if flag:
+                save_students(DATA_FILE,students)
+            else:
+                print(inf_str)
         elif choice == "4":
             # TODO: 读取学号或姓名关键词并展示匹配记录
-            print("TODO: 请完成查询学生交互分支")
+            kw = input("请输入关键词")
+            print(find_student(students,kw))
         elif choice == "5":
             # TODO: 读取学号 -> 调用 delete_student -> 若成功则立即 save_students
-            print("TODO: 请完成删除学生交互分支")
+            del_id =input("请输入删除学号")
+            result = delete_student(students,del_id)
+            if result:
+                save_students(DATA_FILE,students)
+            else:
+                print("找不到对象")
         elif choice == "6":
             # TODO: 调用 import_sample_data(students, SAMPLE_FILE) -> 若导入条数 > 0 则 save_students
-            print("TODO: 请完成导入示例数据交互分支")
+            num = import_sample_data(students,SAMPLE_FILE)
+            if num >0:
+                save_students(DATA_FILE,students)
         else:
             print("无效选项，请输入 0 到 6。")
 

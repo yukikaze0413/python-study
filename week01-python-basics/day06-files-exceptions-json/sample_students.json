@@ -22,5 +22,11 @@
     "name": "周明",
     "subject": "Database",
     "score": 78.5
+  },
+  {
+    "id": "S005",
+    "name": "徐晨",
+    "subject": "Database",
+    "score": 100
   }
 ]
