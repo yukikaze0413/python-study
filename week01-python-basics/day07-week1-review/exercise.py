@@ -28,13 +28,28 @@ def load_tasks(file_path):
     """从 JSON 文件加载任务列表；文件缺失、损坏或非列表时返回 []。"""
     # TODO: 实现带异常处理的 JSON 读取
     # 提示：捕获 FileNotFoundError、json.JSONDecodeError、OSError，并检查 isinstance(data, list)
-    return []
+    try:
+        with open(file_path,"r",encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data,list):
+                return data
+            else:
+                return []
+    except (FileNotFoundError,json.JSONDecodeError,OSError) as e:
+        print(f"读取失败{e}")
+        return []
 
 
 def save_tasks(file_path, tasks):
     """将任务列表保存到 JSON 文件（UTF-8，中文不转义，缩进 2 空格）。"""
     # TODO: 实现带异常处理的 JSON 写入，成功返回 True，失败返回 False
-    return False
+    try :
+        with open(file_path,"w",encoding="utf-8") as f:
+            json.dump(tasks,f,ensure_ascii=False,indent=2)
+            return True
+    except (FileNotFoundError,json.JSONDecodeError,OSError) as e :
+        print(f"写入任务列表失败{e}")
+        return False
 
 
 # ============================================================
@@ -44,13 +59,20 @@ def save_tasks(file_path, tasks):
 def generate_next_id(tasks):
     """生成下一个不重复的自增整数 ID（空列表返回 1，否则返回最大 id + 1）。"""
     # TODO: 不要用 len(tasks) + 1！
-    pass
+    if not tasks:
+        return 1
+    else:
+        return max(t["id"] for t in tasks)+1
+
 
 
 def find_task_by_id(tasks, task_id):
     """按整数 task_id 查找任务字典，找到返回字典，未找到返回 None。"""
     # TODO: 实现查找
-    pass
+    for t in tasks:
+        if task_id == t["id"]:
+            return t
+    return None
 
 
 def add_task(tasks, title, priority="medium"):
@@ -78,7 +100,21 @@ def add_task(tasks, title, priority="medium"):
     #        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     #    }
     # 4. append 到 tasks 并返回 (True, new_task)
-    pass
+    clean_title = title.strip()
+    clean_priority = priority.strip().lower()
+    if not clean_title:
+        return (False,"任务标题不能为空")
+    if not clean_priority in VALID_PRIORITIES:  
+        return (False,"请输入合法优先级")
+    t = {
+        "id": generate_next_id(tasks),
+        "title": clean_title,
+        "priority": clean_priority,
+        "done": False,
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    tasks.append(t)
+    return (True,t)
 
 
 def filter_tasks(tasks, status="all"):
@@ -91,13 +127,27 @@ def filter_tasks(tasks, status="all"):
         list: 筛选后的任务列表
     """
     # TODO: 根据 status 返回对应任务列表
-    pass
+    if status == "all":
+        return list(tasks)
+    elif status == "todo":
+        return [t for t in tasks if not t["done"]]
+    elif status == "done":
+        return [t for t in tasks if t["done"]]
+    return []
 
 
 def search_tasks(tasks, keyword):
     """按标题模糊搜索任务（不区分大小写），返回匹配的任务列表。"""
     # TODO: keyword 清洗后为空返回 []，否则返回标题包含 keyword 的任务列表
-    pass
+    clean_kw = keyword.strip().lower()
+    kw_list = []
+    if not clean_kw:
+        return []
+    for t in tasks :
+        if clean_kw in t["title"].lower():
+            kw_list.append(t)
+    return kw_list
+
 
 
 def toggle_task_done(tasks, task_id):
@@ -107,13 +157,20 @@ def toggle_task_done(tasks, task_id):
         dict 或 None: 找到并更新后返回该任务字典；未找到返回 None
     """
     # TODO: 调用 find_task_by_id，存在则翻转 task["done"] = not task["done"]
-    pass
+    for t in tasks:
+        if t["id"] == task_id:
+            t["done"] = not t["done"]
+            return t
+    return None
 
 
 def delete_task(tasks, task_id):
     """按整数 task_id 删除任务。成功返回被删除的任务字典，未找到返回 None。"""
     # TODO: 遍历查找索引并 pop 删除
-    pass
+    for i,t in enumerate(tasks):
+        if t["id"] == task_id:
+            return tasks.pop(i)
+    return None
 
 
 def get_task_summary(tasks):
@@ -129,7 +186,30 @@ def get_task_summary(tasks):
         }
     """
     # TODO: 计算以上 5 项统计指标（注意 total == 0 时 completion_rate 为 0.0）
-    pass
+    total = len(tasks)
+    done = 0
+    todo = 0
+    high_todo = 0
+    for t in tasks:
+        if t["done"] == True:
+            done+=1
+        elif t["priority"] == "low" or t["priority"] == "medium":
+            todo +=1
+        else:
+            todo+=1
+            high_todo+=1
+    if total == 0:
+        cr = 0.0
+    else:
+        cr = (done/total)*100
+    return {
+        "total":total,
+        "done": done,
+        "todo": todo,
+        "completion_rate": cr,
+        "high_priority_todo": high_todo,
+    }
+
 
 
 # ============================================================
@@ -147,49 +227,89 @@ def print_tasks(tasks):
     # ID  状态  优先级   创建时间           标题
     # --------------------------------------------------
     # 1   [ ]   high    2026-11-29 10:30   完成第 1 周验收项目
-    print("TODO: 请实现 print_tasks()")
+    print(f"ID    状态    优先级    创建时间    标题")
+    print("-"*40)
+    for t in tasks:
+        print(f"{t["id"]}    {t["done"]}    {t["priority"]}    {t["created_at"]}    {t["title"]}")
+    return []
 
 
 def read_task_id(prompt="请输入任务 ID："):
     """读取并解析一个正整数任务 ID；输入不合法时提示并返回 None。"""
     # TODO: 读取 input(prompt)，尝试 int() 转换，捕获 ValueError
-    pass
+    try:
+        task_id = int(input(prompt))
+        return task_id
+    except ValueError:
+        print("ID不合法")
+        return None 
+
 
 
 def handle_add(tasks):
     """交互式添加任务并自动保存。"""
     # TODO: 读取标题和优先级（回车默认 medium），调用 add_task，成功则 save_tasks
-    print("TODO: 请实现 handle_add()")
+    title = input("请输入标题").strip()
+    priority = input("请输入优先级").strip() or "medium"
+    flag,inf_str = add_task(tasks,title,priority)
+    if flag :
+        save_tasks(DATA_FILE,tasks)
+    else:
+        print(f"{inf_str}")
 
 
 def handle_list(tasks):
     """交互式按状态查看任务（all / todo / done）。"""
     # TODO: 让用户选择 1.全部 2.待办 3.已完成，调用 filter_tasks + print_tasks
-    print("TODO: 请实现 handle_list()")
+    num = input("请输入数字选择 1.全部 2.待办 3.已完成")
+    match num:
+        case "1":
+            show_task = filter_tasks(tasks,"all")
+            print_tasks(show_task)
+        case "2":
+            show_task = filter_tasks(tasks,"todo")
+            print_tasks(show_task)
+        case "3":
+            show_task = filter_tasks(tasks,"done")
+            print_tasks(show_task)
+        case _ :
+            print("无效输入")
 
 
 def handle_search(tasks):
     """交互式搜索任务。"""
     # TODO: 读取关键词，调用 search_tasks + print_tasks
-    print("TODO: 请实现 handle_search()")
+    kw = input("请输入关键词")
+    target_tasks = search_tasks(tasks,kw)
+    print_tasks(target_tasks)
 
 
 def handle_toggle(tasks):
     """交互式切换任务完成状态并自动保存。"""
     # TODO: 读取 task_id，调用 toggle_task_done，成功则 save_tasks 并打印最新状态
-    print("TODO: 请实现 handle_toggle()")
+    task_id = read_task_id()
+    t = toggle_task_done(tasks,task_id)
+    if t :
+        save_tasks(DATA_FILE,tasks)
+        print(t) 
+
 
 
 def handle_delete(tasks):
     """交互式删除任务并自动保存。"""
     # TODO: 读取 task_id，调用 delete_task，成功则 save_tasks 并打印被删任务标题
-    print("TODO: 请实现 handle_delete()")
+    task_id = read_task_id()
+    d = delete_task(tasks,task_id)
+    if d :
+        save_tasks(DATA_FILE,tasks)
+        print(d["title"])  
 
 
 def handle_summary(tasks):
     """展示任务统计概览。"""
     # TODO: 调用 get_task_summary(tasks) 并使用 f-string 美观输出
-    print("TODO: 请实现 handle_summary()")
+    summary = get_task_summary(tasks)
+    print(f"{summary["total"]}    {summary["done"]}    {summary["todo"]}    {summary["completion_rate"]}    {summary["high_priority_todo"]}")
 
 
 # ============================================================
@@ -239,7 +359,7 @@ def run_acceptance_tests():
 
 def main():
     # TODO: 完成业务层后，先取消下一行注释跑通自动化验收测试！
-    # run_acceptance_tests()
+    run_acceptance_tests()
 
     tasks = load_tasks(DATA_FILE)
     print(f"欢迎使用命令行任务管理器（数据文件：{DATA_FILE.name}，当前共 {len(tasks)} 条任务）")
