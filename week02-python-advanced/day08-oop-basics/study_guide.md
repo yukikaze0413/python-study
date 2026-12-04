@@ -144,6 +144,91 @@ class Wallet:
 
 ---
 
+### 6. 类方法（`@classmethod`）与对象的“打包 / 拆包”（`to_dict` / `from_dict`）
+
+在把对象保存到 JSON 文件、或从 JSON 文件读回内存时，你会遇到一个很常见的问题：**`json` 模块不认识自定义类**。
+
+可以这样类比：
+- **对象** = 一把已经组装好的椅子（能坐，也就是有各种方法可以调用）。
+- **字典（`dict`）** = 拆开后的零件清单（`json` 模块认识它，能存进文件）。
+- **`to_dict(self)`（打包）**：把对象变成字典，方便用 `json.dump()` 存进文件。
+- **`from_dict(cls, data)`（拆包还原）**：把从 JSON 读出来的字典，重新组装成一个真正的对象。
+
+#### 为什么 `from_dict` 不能写普通方法，而要加 `@classmethod`？
+
+对比一下调用时机就明白了：
+- 调用 `cup1.to_dict()` 时，**`cup1` 这个对象已经存在了**，所以它用普通实例方法，第一个参数是 `self`（代表 `cup1` 自己）。
+- 调用 `from_dict` 时，**我们手里只有一个字典，对象还没造出来呢！** 既然还没有对象，就无法写 `某个对象.from_dict(data)`，而必须直接找**类（工厂/图纸）**来造：`CoffeeCup.from_dict(data)`。
+
+这就是 **`@classmethod`（类方法）** 的作用：
+
+| 对比项 | 实例方法（普通方法） | 类方法（`@classmethod`） |
+|---|---|---|
+| 装饰器 | 不需要 | 方法上一行写 `@classmethod` |
+| 第一个参数 | `self`（当前**实例对象**） | `cls`（当前**类本身**，class 的缩写） |
+| 调用方式 | `实例.方法名(...)`，如 `cup1.to_dict()` | `类名.方法名(...)`，如 `CoffeeCup.from_dict(data)` |
+| 常见用途 | 操作某个具体对象的数据 | 提供“另一种创建对象的方式”（如从字典、字符串创建） |
+
+#### 完整示例：给 `CoffeeCup` 加上 `to_dict` 和 `from_dict`
+
+```python
+import json
+
+
+class CoffeeCup:
+    def __init__(self, flavor, volume_ml=250, remaining=None):
+        self.flavor = flavor
+        self.volume_ml = volume_ml
+        self.remaining = volume_ml if remaining is None else remaining
+
+    def drink(self, amount):
+        self.remaining = max(0, self.remaining - amount)
+
+    def to_dict(self):
+        """实例方法：把当前这杯咖啡（self）打包成字典。"""
+        return {
+            "flavor": self.flavor,
+            "volume_ml": self.volume_ml,
+            "remaining": self.remaining,
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        """类方法：根据字典 data，用 cls(...) 造出一个新的 CoffeeCup 对象。"""
+        # 这里的 cls 就是 CoffeeCup 类本身
+        # 调用 cls(...) 等价于调用 CoffeeCup(...)
+        return cls(
+            flavor=data["flavor"],
+            volume_ml=data["volume_ml"],
+            remaining=data.get("remaining"),
+        )
+
+
+# 1. 创建对象并喝掉 100ml
+cup1 = CoffeeCup("美式", 300)
+cup1.drink(100)
+
+# 2. 存盘前：对象 -> 字典 -> JSON 字符串
+cup_dict = cup1.to_dict()
+json_text = json.dumps(cup_dict, ensure_ascii=False)
+print("存进 JSON 的内容：", json_text)
+# {"flavor": "美式", "volume_ml": 300, "remaining": 200}
+
+# 3. 读盘后：JSON 字符串 -> 字典 -> 用 from_dict 还原成对象
+loaded_dict = json.loads(json_text)
+cup2 = CoffeeCup.from_dict(loaded_dict)
+
+# 4. 还原出来的 cup2 是真正的 CoffeeCup 对象，可以继续调用方法！
+print(type(cup2))        # <class '__main__.CoffeeCup'>
+cup2.drink(50)
+print(cup2.remaining)    # 150
+```
+
+> **一句话记住 `from_dict`**：
+> 它就是给类开了一个**“凭字典造对象”的入口**。因为造对象之前还没有 `self`，所以用 `@classmethod` 接收类本身 `cls`，然后在里面 `return cls(...)` 把新对象造出来返回。
+
+---
+
 ## 动手练习说明
 
 请打开同目录下的 [exercise.py](exercise.py)，将第 1 周的任务管理器改写为面向对象版本。
@@ -212,6 +297,7 @@ python exercise.py
 3. 为什么每个实例方法都要写 `self`？`obj.method(x)` 在 Python 内部等价于什么调用？
 4. 类属性和实例属性的区别是什么？为什么不能把 `tasks = []` 定义为类属性？
 5. 在任务管理器里，为什么推荐提供 `complete_task()` 方法而不是让外部代码直接修改 `manager._tasks`？
+6. `@classmethod` 和普通实例方法有什么区别？为什么 `Task.from_dict(data)` 要写成类方法，其中的 `cls` 代表什么？
 
 ---
 
