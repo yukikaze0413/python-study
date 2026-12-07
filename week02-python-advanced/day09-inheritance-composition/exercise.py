@@ -17,17 +17,18 @@ class User:
     def __init__(self, username, role="member"):
         # TODO: 校验 username 去除首尾空白后不能为空（否则 raise ValueError）
         # TODO: 设置 self.username 和 self.role
-        pass
+        self.username = username
+        self.role = role
 
     def __str__(self):
         """面向用户的展示，例如：'Alice (member)'。"""
         # TODO: 返回易读字符串
-        raise NotImplementedError("请实现 User.__str__()")
+        return f"{self.username} ({self.role})"
 
     def __repr__(self):
         """面向开发者的调试展示，例如：User(username='Alice', role='member')。"""
         # TODO: 返回可清晰表达对象构造信息的字符串
-        raise NotImplementedError("请实现 User.__repr__()")
+        return f"User(username='{self.username},role='{self.role}')"
 
 
 class Task:
@@ -37,34 +38,47 @@ class Task:
         # TODO: 校验 title 去除空白后非空
         # TODO: 如果 assignee 不为 None，校验 isinstance(assignee, User)，否则 raise TypeError
         # TODO: 初始化 self.task_id, self.title, self.assignee, self.done
-        pass
+        self.task_id = task_id
+        self.done = done
+        if title.strip() :
+            self.title = title
+        else:
+            raise TypeError
+        if assignee is not None and not isinstance(assignee, User):
+            raise TypeError("assignee 必须是 User 实例")
+        self.assignee = assignee
 
     def assign_to(self, user):
         """将任务指派给指定用户。"""
         # TODO: 校验 user 是 User 实例，然后更新 self.assignee
-        raise NotImplementedError("请实现 Task.assign_to()")
+        if isinstance(user,User):
+            self.assignee = user
 
     def mark_done(self):
         """标记任务完成。"""
         # TODO: 更新 self.done = True
-        pass
+        self.done = True
 
     def format_display(self):
         """返回任务展示文本，例如：
         '[ ] #1 编写文档 | 负责人: Alice' 或 '[✓] #1 编写文档 | 负责人: 未指派'
         """
         # TODO: 拼接状态符号、ID、标题和负责人名称
-        raise NotImplementedError("请实现 Task.format_display()")
+        if self.done :
+            return f"'[✓] #{self.task_id} {self.title} | 负责人: {self.assignee}'"
+        else:
+            return f"'[ ] #{self.task_id} {self.title} | 负责人: {self.assignee}'"
+
 
     def __str__(self):
         """默认直接复用 format_display() 的输出。"""
         # TODO: 返回 self.format_display()
-        raise NotImplementedError("请实现 Task.__str__()")
+        self.format_display()
 
     def __repr__(self):
         """例如：Task(task_id=1, title='编写文档', done=False)"""
         # TODO: 返回清晰的调试字符串
-        raise NotImplementedError("请实现 Task.__repr__()")
+        return f"Task(task_id = {self.task_id}, title = '{self.title}' , done = {self.done})"
 
 
 class UrgentTask(Task):
@@ -73,7 +87,9 @@ class UrgentTask(Task):
     def __init__(self, task_id, title, deadline, assignee=None, done=False):
         # TODO: 使用 super().__init__(...) 初始化父类属性
         # TODO: 校验 deadline 去除空白后非空，并保存 self.deadline
-        pass
+        super().__init__(task_id, title, assignee, done)
+        if deadline:
+            self.deadline = deadline
 
     def format_display(self):
         """重写父类展示方法：在父类输出基础上增加紧急标签与截止时间。
@@ -81,12 +97,12 @@ class UrgentTask(Task):
         例如：'[URGENT | 截止: 2026-12-01 18:00] ' + super().format_display()
         """
         # TODO: 使用 super().format_display() 组合出紧急任务的展示文本
-        raise NotImplementedError("请实现 UrgentTask.format_display()")
+        return f"'[URGENT | 截止: {self.deadline}] '" + super().format_display()
 
     def __repr__(self):
         """包含 deadline 的调试字符串。"""
         # TODO: 返回包含 task_id, title, deadline, done 的调试字符串
-        raise NotImplementedError("请实现 UrgentTask.__repr__()")
+        return f"Task(task_id = {self.task_id}, title = '{self.title}' , done = {self.done} , deadline = {self.deadline})"
 
 
 class TaskManager:
@@ -97,17 +113,25 @@ class TaskManager:
         #   - self._users = {}   # key: username, value: User
         #   - self._tasks = []   # list[Task]
         #   - self._next_id = 1
-        pass
+        self._users = {}
+        self._tasks = []
+        self._next_id = 1
 
     def register_user(self, username, role="member"):
         """注册新用户并返回 User 对象；若用户名已存在则抛出 ValueError。"""
         # TODO: 检查重名 -> 创建 User -> 存入 self._users -> 返回该用户
-        raise NotImplementedError("请实现 TaskManager.register_user()")
+        if username in self._users:
+            raise ValueError
+        else:
+            new_User = User(username,role)
+            self._users[username] = new_User
+            return new_User
 
     def get_user(self, username):
         """根据用户名查找用户，找不到返回 None。"""
         # TODO: 从 self._users 获取用户
-        raise NotImplementedError("请实现 TaskManager.get_user()")
+        if username in self._users:
+            return self._users[username]
 
     def create_task(self, title, username=None, deadline=None):
         """创建任务并加入管理器。
@@ -118,22 +142,39 @@ class TaskManager:
         - 自增 self._next_id，加入 self._tasks 并返回新建的任务对象
         """
         # TODO: 实现任务创建逻辑
-        raise NotImplementedError("请实现 TaskManager.create_task()")
+        assignee = None
+        if username is not None:
+            assignee = self.get_user(username)
+            if assignee is None:
+                raise ValueError(f"用户不存在: {username}")
+
+        if deadline is not None:
+            new_task = UrgentTask(self._next_id, title, deadline, assignee=assignee)
+        else:
+            new_task = Task(self._next_id, title, assignee=assignee)
+        self._next_id+=1
+        self._tasks.append(new_task)
+        return new_task
 
     def get_tasks_by_user(self, username):
         """返回指派给指定用户名的所有任务列表。"""
         # TODO: 筛选出 assignee 不为 None 且 assignee.username == username 的任务
-        raise NotImplementedError("请实现 TaskManager.get_tasks_by_user()")
+        result_tasks = []
+        for t in self._tasks:
+            if t.assignee is not None and t.assignee.username == username:
+                result_tasks.append(t)
+        return result_tasks
+
 
     def render_all_tasks(self):
         """利用多态，统一调用每个任务的 format_display() 并返回字符串列表。"""
         # TODO: 不要使用 isinstance 判断子类，直接统一调用 format_display()
-        raise NotImplementedError("请实现 TaskManager.render_all_tasks()")
+        return [t.format_display() for t in self._tasks]
 
     def __len__(self):
         """支持 len(manager) 返回当前任务总数。"""
         # TODO: 返回 self._tasks 的长度
-        raise NotImplementedError("请实现 TaskManager.__len__()")
+        return len(self._tasks)
 
 
 def run_self_tests():
