@@ -24,9 +24,12 @@ def read_log_lines(filepath):
     - 如果 line.strip() 为空则 continue，否则 yield (line_no, cleaned_line)
     """
     # TODO: 实现逐行读取生成器
-    if False:
-        yield  # 占位保证函数为生成器，实现时请删除这两行
-    raise NotImplementedError("请实现 read_log_lines()")
+    with open(filepath,"r",encoding="utf-8") as f:
+        for idx,value in enumerate(f,start=1):
+            if not value.strip():
+                continue
+            else:
+                yield (idx,value.strip()) 
 
 
 def parse_log_stream(line_stream):
@@ -48,17 +51,27 @@ def parse_log_stream(line_stream):
     - 如果按 "|" 拆分（提示：raw_line.split("|", maxsplit=3)）后长度不是 4，直接跳过该行。
     """
     # TODO: 实现流式解析生成器
-    if False:
-        yield  # 占位，实现时请删除这两行
-    raise NotImplementedError("请实现 parse_log_stream()")
+    for idx,value in line_stream :
+        if not len(value.split("|",maxsplit = 3))==4 :
+            continue
+        else:
+            yield  {
+                        "line_no": idx,
+                        "timestamp": value.split("|")[0].strip(),
+                        "level": value.split("|")[1].strip().upper(),      
+                        "module": value.split("|")[2].strip(),
+                        "message": value.split("|")[3].strip(),
+                    }
 
 
 def filter_by_level(record_stream, target_level):
     """生成器函数：从日志记录流中惰性筛选出指定 level（忽略大小写）的记录。"""
     # TODO: 遍历 record_stream，满足条件时 yield record
-    if False:
-        yield  # 占位，实现时请删除这两行
-    raise NotImplementedError("请实现 filter_by_level()")
+    for value in record_stream:
+        if value["level"].upper() == target_level.upper():
+            yield value
+        else:
+            continue
 
 
 def analyze_logs(filepath):
@@ -79,7 +92,38 @@ def analyze_logs(filepath):
     # 2. 用 sorted(module_counts.items(), key=lambda x: x[1], reverse=True) 得到 top_modules
     # 3. 用列表推导式生成 error_messages
     # 4. 用字典推导式生成 level_ratios（注意处理 total_valid == 0 防止除零）
-    raise NotImplementedError("请实现 analyze_logs()")
+    line_stream = read_log_lines(filepath)
+    record_stream = parse_log_stream(line_stream)
+    total_valid = 0
+    level_counts = {}
+    module_counts = {}
+    error_records = []
+    for r in record_stream:
+        total_valid+=1
+        level = r["level"]
+        module = r["module"]
+        level_counts[level] = level_counts.get(level, 0) + 1
+        module_counts[module] = module_counts.get(module, 0) + 1
+        if level == "ERROR":
+            error_records.append(r)
+    top_modules = sorted(module_counts.items(),key=lambda m:m[1],reverse=True)
+    error_messages =[f"第{e["line_no"]}行 [{e["module"]}] {e["message"]}" for e in error_records]
+    level_ratios = (
+        {
+            level: round(cnt / total_valid, 2)
+            for level, cnt in level_counts.items()
+        }
+        if total_valid > 0
+        else {}
+    )
+    return {
+        "total_valid": total_valid,
+        "level_counts": level_counts,
+        "module_counts": module_counts,
+        "top_modules": top_modules,
+        "error_messages": error_messages,
+        "level_ratios": level_ratios,
+    }
 
 
 def format_report(stats):
@@ -90,7 +134,38 @@ def format_report(stats):
     - 至少使用一次 enumerate(..., start=1)（例如给模块排行榜或错误列表编号）
     """
     # TODO: 拼接并返回漂亮的文本报告字符串
-    raise NotImplementedError("请实现 format_report()")
+    level_counts = stats["level_counts"]
+    level_ratios = stats["level_ratios"]
+    lines = [
+        "=" * 40,
+        "日志分析报告",
+        "=" * 40,
+        f"有效日志总条数: {stats['total_valid']}",
+        "",
+        "【日志级别分布】",
+    ]
+
+    for level, count, ratio in zip(
+        level_counts.keys(),
+        level_counts.values(),
+        level_ratios.values(),
+    ):
+        lines.append(f"  - {level:<8} {count:>3} 条 ({ratio:.0%})")
+
+    lines.append("")
+    lines.append("【模块日志排行】")
+    for rank, (module, count) in enumerate(stats["top_modules"], start=1):
+        lines.append(f"  {rank}. {module:<12} {count} 条")
+
+    lines.append("")
+    lines.append(f"【ERROR 日志明细（共 {len(stats['error_messages'])} 条）】")
+    if stats["error_messages"]:
+        for idx, msg in enumerate(stats["error_messages"], start=1):
+            lines.append(f"  {idx}. {msg}")
+    else:
+        lines.append("  （无 ERROR 日志）")
+
+    return "\n".join(lines)
 
 
 def run_self_tests():
