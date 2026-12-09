@@ -26,7 +26,16 @@ def timer(func):
     """
     # TODO: 实现 timer 装饰器
     # 提示：可以用 try ... finally 确保记录耗时，同时在正常执行时 return result
-    raise NotImplementedError("请实现 timer 装饰器")
+    @functools.wraps(func)
+    def wrapper(*args,**kwargs):
+        start = time.perf_counter()
+        try:
+            return func(*args,**kwargs)
+        finally:
+            elapsed = time.perf_counter() - start
+            wrapper.last_elapsed = elapsed
+            print(f"函数{func.__name__}执行用时{elapsed}")
+    return wrapper
 
 
 def retry(max_attempts=3):
@@ -46,7 +55,20 @@ def retry(max_attempts=3):
     - 如果连续失败 max_attempts 次，重新抛出最后一次捕获到的异常。
     """
     # TODO: 实现带参数的 retry 装饰器
-    raise NotImplementedError("请实现 retry 装饰器")
+    if max_attempts < 1:
+        raise ValueError
+    def decorator(func): 
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for i in range(1,max_attempts+1):
+                try:
+                    return func(*args,**kwargs)
+                except Exception as e:
+                    if i == max_attempts:
+                        print(f"最后一次报错{e}")  
+                        raise                    
+        return wrapper
+    return decorator
 
 
 class CodeTimer:
@@ -60,16 +82,25 @@ class CodeTimer:
 
     def __init__(self, label="代码块"):
         # TODO: 初始化 self.label、self._start = None、self.elapsed = 0.0
-        pass
+        self.label = label
+        self._start = None
+        self.elapsed = 0.0
 
     def __enter__(self):
         # TODO: 记录开始时间 self._start = time.perf_counter()，并返回 self
-        raise NotImplementedError("请实现 CodeTimer.__enter__()")
+        self._start = time.perf_counter()
+        return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         # TODO: 计算 self.elapsed = time.perf_counter() - self._start 并打印耗时
         # TODO: 返回 False，确保代码块内的异常不会被吞掉
-        raise NotImplementedError("请实现 CodeTimer.__exit__()")
+        self.elapsed = time.perf_counter() - self._start
+        print(f"耗时：{self.elapsed}")
+        if exc_type is not None:
+            print(f"异常中断：{self.label}({exc_type.__name__}:{exc_val})")
+        else:
+            print(f"完成{self.label}")
+        return False
 
 
 @contextmanager
@@ -81,10 +112,8 @@ def managed_task_file(filepath, mode="r"):
     - 在 try ... finally 中 yield 文件对象，确保退出时无论是否报错都调用 f.close()
     """
     # TODO: 实现基于生成器的上下文管理器
-    if False:
-        yield  # 占位，实现时请删除这两行
-    raise NotImplementedError("请实现 managed_task_file()")
-
+    with open(filepath,mode,encoding="utf-8") as f:
+            yield f
 
 def run_self_tests():
     """验证装饰器与上下文管理器的所有核心要求。"""
