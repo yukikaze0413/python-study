@@ -1,0 +1,5 @@
+应用名称: TaskManagerDemo
+运行环境: development
+任务总数: 2
+1. [high] 配置 logging
+2. [medium] 整理项目目录

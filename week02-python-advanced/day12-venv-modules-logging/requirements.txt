@@ -1,0 +1,3 @@
+# Day 12 练习第三方依赖清单
+# 在激活虚拟环境后运行：pip install -r requirements.txt
+colorama>=0.4.6
