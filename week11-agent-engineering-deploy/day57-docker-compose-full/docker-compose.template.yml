@@ -1,0 +1,132 @@
+# ==============================================================================
+# Day 57（第 11 周）动手练习：FastAPI + PostgreSQL + Redis 完整 Docker Compose 模板
+# ==============================================================================
+# 学习目标 / 业务背景：
+#   用声明式 YAML 一键编排 Agent 生产三件套（API 后端 + PostgreSQL 数据库 + Redis 缓存），
+#   掌握容器内网 DNS 服务发现、健康检查依赖顺序（service_healthy）、数据卷持久化与安全端口绑定。
+#
+# 使用与验证方式（Windows PowerShell / Linux 通用）：
+#   1. 复制本文件为 `docker-compose.yml`（与 `Dockerfile`、`.env` 置于项目根目录）。
+#   2. 基于 `.env.example` 创建 `.env` 并填写真实环境变量（切勿提交 `.env` 至 Git！）。
+#   3. 补全下方 TODO 1 ~ TODO 7 后执行语法与变量展开检查：
+#      docker compose config
+#   4. 后台构建并启动服务栈，观察全部服务达到 `Up (healthy)`：
+#      docker compose up -d --build
+#      docker compose ps
+#      docker compose logs -f api
+#
+# 核心 Docker Compose 配置字段与 CLI 速查（Schema & CLI Reference）：
+#   1. 环境变量插值语法（读取同目录 `.env` 或宿主机环境变量）：
+#      - `${VAR:-default}`：当 `VAR` 未定义或为空时回退使用 `default`；
+#      - `${VAR:?报错信息}`：当 `VAR` 未定义或为空时直接终止 `docker compose` 并打印提示（强校验密钥必备！）。
+#   2. `restart`: 重启策略
+#      - `unless-stopped`（生产推荐）：容器异常崩溃或宿主机重启后自动拉起，但手动 `docker compose stop` 后不会重启。
+#   3. `ports`: `"宿主机IP:宿主机端口:容器端口"`
+#      - `"127.0.0.1:5432:5432"`：仅绑定宿主机回环网卡，公网无法直接扫描数据库端口（VPS 必做安全防线！）；
+#      - `"8000:8000"`：等价于 `0.0.0.0:8000:8000`，会暴露到所有网卡（若 VPS 未配防火墙则公网直达）。
+#   4. `volumes`: 数据持久化挂载
+#      - 命名卷（Named Volume，如 `postgres_data:/var/lib/postgresql/data`）：由 Docker 管理，执行 `docker compose down` 数据不丢（除非加 `-v`！）；
+#      - 绑定挂载（Bind Mount，如 `./workspace_data:/app/workspace_data`）：直接映射宿主机目录。
+#   5. `healthcheck` 与 `depends_on.condition: service_healthy`
+#      - 仅写 `depends_on: [postgres]` 只能保证“容器已启动”，不能保证“数据库已就绪接受连接”；
+#      - 必须为 postgres/redis 配好 `healthcheck`，并在 api 中设置 `condition: service_healthy`，彻底消除启动竞态报错！
+#   6. `networks`（bridge 内部桥接网络）
+#      - 同一自定义网络内，Docker 内置 DNS 自动将服务名解析为容器内网 IP：
+#        **容器内连接数据库/Redis 必须用 `postgres:5432` 和 `redis:6379`，绝不能写 `127.0.0.1`**（在 api 容器里 127.0.0.1 指的是 api 自己！）。
+#   7. 高频排错 CLI 命令：
+#      - `docker compose config -q`：静默校验 YAML 语法与必需环境变量；
+#      - `docker compose up -d --build --remove-orphans`：重建镜像、后台启动并清理旧孤儿容器；
+#      - `docker compose logs --tail=100 -f api`：追踪最近 100 行后端日志；
+#      - `docker compose exec postgres psql -U agent_user -d research_agent`：进入数据库交互终端排查；
+#      - `docker compose down`（保数据）vs `docker compose down -v`（危险！会清空数据卷）。
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: research_agent_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agent_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中配置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-research_agent}
+    # TODO 1: 确认宿主机数据库端口仅绑定回环地址 127.0.0.1（严禁公网直接暴露 5432）
+    # 验证提示：启动后可用 `docker compose port postgres 5432` 确认输出以 `127.0.0.1:` 开头。
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # TODO 2: 确认命名卷挂载路径为 `/var/lib/postgresql/data` 以实现数据持久化
+      # 验证提示：写入一条业务记录后执行 `docker compose down && docker compose up -d`，确认记录仍存在。
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # TODO 3: 确认 pg_isready 的 `-U` 与 `-d` 参数和上方 `POSTGRES_USER` / `POSTGRES_DB` 保持一致
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agent_user} -d ${POSTGRES_DB:-research_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - agent_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: research_agent_redis
+    restart: unless-stopped
+    # TODO 4: 核对内存上限、LRU 淘汰策略与持久化配置，防止缓存撑爆 VPS 内存
+    # 参数说明：
+    #   --appendonly yes：开启 AOF 持久化；
+    #   --maxmemory 256mb：限制 Redis 最大可用内存；
+    #   --maxmemory-policy allkeys-lru：内存满时优先淘汰最近最少使用的缓存键。
+    # 进阶提示：如启用密码认证，可加上 `--requirepass ${REDIS_PASSWORD}` 并同步更新下方 healthcheck 与 `api` 的 `REDIS_URL`。
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - agent_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: research_agent_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # TODO 5: 核对容器内数据库连接串与 Redis 连接串（主机名必须是 Compose 服务名 `postgres` / `redis`，不能是 `127.0.0.1`！）
+      # 驱动前缀说明：
+      #   - psycopg v3 同步/异步：`postgresql+psycopg://...`
+      #   - psycopg2：`postgresql+psycopg2://...`
+      #   - asyncpg：`postgresql+asyncpg://...`
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agent_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-research_agent}
+      REDIS_URL: redis://redis:6379/0
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      # TODO 6: 根据部署形态确认端口暴露方式
+      # 提示：本地开发可用 `"${APP_PORT:-8000}:8000"`；生产 VPS 前置了 Nginx HTTPS 反代时，建议改为 `"127.0.0.1:8000:8000"` 仅允许本机反代访问。
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # TODO 7: 若 Agent 需要持久化论文 PDF、索引或输出报告目录，取消注释并挂载受沙箱约束的宿主机目录
+    # 注意：若 Dockerfile 启用了非 root 用户 `appuser`，请确保宿主机 `./workspace_data` 对容器内 UID 有读写权限！
+    # volumes:
+    #   - ./workspace_data:/app/workspace_data
+    networks:
+      - agent_net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  agent_net:
+    driver: bridge

@@ -1,0 +1,147 @@
+# ============================================================================
+# Day 23（第 4 周）动手练习（Part 2/2）：Docker Compose 模板（FastAPI + PostgreSQL 一键启动）
+# ============================================================================
+#
+# 【学习目标 / 业务背景】
+#   单容器只够运行一个进程，而真实后端至少包含“应用服务 + 数据库服务”。
+#   本练习使用 Docker Compose 编排 FastAPI（api）与 PostgreSQL（db）两个容器，掌握：
+#   - 容器私有网络与基于服务名的自动 DNS 解析（api 通过主机名 db:5432 连接数据库）
+#   - 命名数据卷（Named Volume）实现 PostgreSQL 数据持久化（容器重建不丢数据）
+#   - Healthcheck + depends_on(condition: service_healthy) 彻底解决“API 启动快于 DB 导致连库崩溃”的竞态问题
+#   - 通过 .env 与环境变量插值实现配置与密钥解耦
+#
+# 【使用方式（Windows PowerShell 示例）】
+#   1. 复制本文件与 .env.example 到你的 Task Management API 项目根目录
+#   2. 重命名为 docker-compose.yml，并复制 .env.example 为 .env（按需修改密码/端口）
+#   3. 补全下方 TODO 1 ~ TODO 9 后，执行编排验证：
+#        docker compose config                # 校验 YAML 语法与环境变量插值结果
+#        docker compose down -v               # 清空旧容器与旧数据卷（全新冷启动测试）
+#        docker compose up --build            # 构建镜像并前台启动全部服务（观察启动顺序）
+#        docker compose ps                    # 检查 db 是否显示 (healthy)、api 是否 Up
+#        docker compose logs -f api           # 跟踪 API 日志
+#        docker compose down                  # 停止并移除容器（保留 postgres_data 卷中数据！）
+#
+# ============================================================================
+# 【核心 Docker Compose 配置字段与 CLI 参数速查】
+# ============================================================================
+# 1. services.<service_name>:
+#    - 每个键名（如 db、api）定义一个容器服务，并自动成为同一 Compose 默认网络内的 DNS 主机名。
+#    - CRITICAL 坑点：在 api 容器内部访问数据库时，主机名必须写 db（而不是 localhost 或 127.0.0.1！
+#      因为容器内的 localhost 指的是 api 容器自己！），端口也必须是容器内端口 5432（即使宿主机映射为 5433）。
+#
+# 2. image vs build:
+#    - image: <repo>:<tag>             直接拉取现成镜像（如 postgres:16）。
+#    - build: { context: ., dockerfile: Dockerfile }  从本地目录与 Dockerfile 构建应用镜像。
+#
+# 3. env_file 与 environment:
+#    - env_file: [.env]                将宿主机 .env 文件中的所有 KEY=VALUE 注入容器环境。
+#    - environment:                    显式声明/覆盖环境变量；支持 Compose 变量插值：
+#        * ${VAR:-default}             宿主机/.env 中 VAR 未定义或为空时回退到 default
+#        * $$VAR                       双美元符号转义：防止 Compose 提前替换，留给【容器内 Shell】运行时展开！
+#
+# 4. ports:
+#    - 格式："HOST_PORT:CONTAINER_PORT"（建议加引号，防止 YAML 将 60:60 误解析为 60 进制数字）。
+#    - 若宿主机 5432 被本机 PostgreSQL 占用，可改为 "${POSTGRES_PORT:-5433}:5432"，容器内网仍用 db:5432。
+#
+# 5. volumes:
+#    - 命名卷挂载：postgres_data:/var/lib/postgresql/data
+#      由 Docker 管理生命周期，docker compose down 不会删除它；仅 docker compose down -v 会清空。
+#      注意：命名卷必须在文件最外层的顶层 volumes: 下显式声明！
+#    - 绑定挂载（开发热重载）：.:/app  将宿主机当前目录实时映射到容器 /app。
+#
+# 6. healthcheck（健康检查）:
+#    - test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+#      * pg_isready 是 PostgreSQL 官方自带的就绪探针，比仅探测 TCP 端口更可靠（会确认数据库可接受查询）。
+#      * 必须写 $$POSTGRES_USER（双 $），这样由容器内的 shell 读取容器自身的环境变量！
+#    - interval: 5s      检查间隔时间
+#    - timeout: 5s       单次检查超时时间
+#    - retries: 5        连续失败多少次标记为 unhealthy
+#    - start_period: 10s （可选）容器初始化宽限期，期间失败不计入 retries
+#
+# 7. depends_on（服务启动依赖）:
+#    - 简写 depends_on: [db] 仅等待 db 容器“进程启动”（service_started），此时 Postgres 可能仍在初始化！
+#    - 生产推荐长语法：
+#        depends_on:
+#          db:
+#            condition: service_healthy   # 必须搭配 db 的 healthcheck，等 Postgres 真正就绪后再拉起 api
+#
+# 8. command:
+#    - 覆盖 Dockerfile 中的 CMD（例如开发环境下覆盖为带 --reload 的 uvicorn 启动命令）。
+# ============================================================================
+
+services:
+  # --------------------------------------------------------------------------
+  # 服务 1：PostgreSQL 数据库服务（服务名 db 将作为容器内网的 DNS 主机名）
+  # --------------------------------------------------------------------------
+  db:
+    image: postgres:16
+
+    # TODO 1: 使用 env_file 或 environment 注入 POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+    # 要求：确保容器首次初始化时自动创建指定用户、密码与目标数据库（如 tasks_db）。
+    # 提示：可以直接写 env_file: [.env]，或使用带默认值的显式映射：
+    # environment:
+    #   POSTGRES_USER: ${POSTGRES_USER:-postgres}
+    #   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    #   POSTGRES_DB: ${POSTGRES_DB:-tasks_db}
+
+    # TODO 2: 映射宿主机端口（方便用本地 psql / DBeaver / pgAdmin 调试）
+    # 要求：将容器 5432 端口映射到宿主机端口；如宿主机 5432 已被占用，可通过变量支持自定义。
+    # 提示：
+    # ports:
+    #   - "${POSTGRES_PORT:-5432}:5432"
+
+    # TODO 3: 挂载命名数据卷到 /var/lib/postgresql/data，保证容器重建后数据不丢失
+    # 要求：把顶层声明的 postgres_data 挂载到 PostgreSQL 默认数据目录 /var/lib/postgresql/data。
+    # 验证：插入数据 -> docker compose down -> docker compose up -> 数据依然存在！
+    # volumes:
+    #   - postgres_data:/var/lib/postgresql/data
+
+    # TODO 4: 配置健康检查，确保数据库真正准备好接受连接后再启动 api 服务
+    # 要求：使用 pg_isready 检查指定用户与数据库是否就绪，并设置 interval / timeout / retries。
+    # 易错点：YAML 中务必写成 $$POSTGRES_USER 和 $$POSTGRES_DB（双 $ 转义），否则会取成空值！
+    # healthcheck:
+    #   test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    #   interval: 5s
+    #   timeout: 5s
+    #   retries: 5
+
+  # --------------------------------------------------------------------------
+  # 服务 2：FastAPI 后端应用服务
+  # --------------------------------------------------------------------------
+  api:
+    # TODO 5: 指定从当前目录的 Dockerfile 构建镜像
+    # 要求：配置 build.context 为 "."，build.dockerfile 为 "Dockerfile"。
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+
+    # TODO 6: 注入环境变量（特别注意：DATABASE_URL 的主机名必须是服务名 db，端口是 5432！）
+    # 要求：通过 env_file 加载通用配置，并在 environment 中显式组装指向 @db:5432 的 DATABASE_URL，
+    #       避免 .env 中面向本地调试的 @localhost:5432 导致容器内连库报 Connection refused！
+    # env_file:
+    #   - .env
+    # environment:
+    #   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-tasks_db}
+
+    # TODO 7: 映射 API 端口到宿主机 8000
+    # 要求：将容器 8000 端口映射到宿主机（支持通过 API_PORT 环境变量覆盖）。
+    # ports:
+    #   - "${API_PORT:-8000}:8000"
+
+    # TODO 8: 配置服务依赖，等待 db 健康检查通过后再启动 api
+    # 要求：使用长语法 depends_on + condition: service_healthy（不要只写简写列表！）。
+    # depends_on:
+    #   db:
+    #     condition: service_healthy
+
+    # 可选（本地开发热重载体验）：挂载代码目录并覆盖启动命令加上 --reload
+    # volumes:
+    #   - .:/app
+    # command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+# ----------------------------------------------------------------------------
+# TODO 9: 在顶层声明命名数据卷 postgres_data
+# 要求：顶层 volumes 与 services 保持同一缩进级别（0 空格），供 db 服务引用。
+# ----------------------------------------------------------------------------
+# volumes:
+#   postgres_data:

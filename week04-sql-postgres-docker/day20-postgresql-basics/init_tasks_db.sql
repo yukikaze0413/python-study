@@ -1,0 +1,127 @@
+-- ============================================================================
+-- Day 20（第 4 周）动手练习：初始化任务管理数据库（PostgreSQL DDL 与约束验证）
+-- ============================================================================
+--
+-- 【学习目标 / 业务背景】
+--   本练习带你从“会查表”迈向“会建生产级关系表”：在 PostgreSQL 的 tasks_db 数据库中，
+--   使用标准 SQL 身份列（IDENTITY）、严格的数据类型与 5 大完整性约束（PRIMARY KEY /
+--   FOREIGN KEY / UNIQUE / NOT NULL / CHECK）创建 users 与 tasks 两张表，
+--   并通过正向插入与负向破坏性测试验证数据库层的最后一道数据防线。
+--
+-- 【前置准备与运行方式（Windows PowerShell 示例）】
+--   1. 确保 PostgreSQL 容器（如 pg-study）正在运行，且已创建 tasks_db 数据库：
+--        docker ps
+--        docker exec -it pg-study psql -U postgres -c "CREATE DATABASE tasks_db;"
+--   2. 执行本初始化脚本：
+--        Get-Content -Encoding UTF8 .\init_tasks_db.sql | docker exec -i pg-study psql -U postgres -d tasks_db
+--   3. 进入交互终端查看建表结果与约束详情：
+--        docker exec -it pg-study psql -U postgres -d tasks_db
+--        常用 psql 元命令：\l（列数据库）、\dt（列表）、\d tasks（查表字段/索引/约束）、\q（退出）
+--
+-- ============================================================================
+-- 【核心 PostgreSQL DDL 语法、数据类型与内置函数参数速查】
+-- ============================================================================
+-- 1. DROP TABLE IF EXISTS table_name [CASCADE];
+--    - 删除存在的数据表；若存在外键依赖，需按“先子表、后父表”顺序删除，或加 CASCADE。
+--
+-- 2. 自增主键（PostgreSQL 10+ 现代标准写法，推荐替代传统 SERIAL）：
+--    INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+--    - 作用：由 PostgreSQL 自动管理序列生成递增主键；若尝试显式插入 id 值会报错
+--      （除非使用 OVERRIDING SYSTEM VALUE，防止业务代码误覆写主键）。
+--
+-- 3. 常用 PostgreSQL 数据类型：
+--    - INTEGER / INT      ：4 字节有符号整数（-2147483648 ~ 2147483647）
+--    - VARCHAR(n)         ：最长 n 个字符的可变长字符串（超长直接报错，不会静默截断！）
+--    - TEXT               ：不限长度的字符串（在 PostgreSQL 内部与 VARCHAR 性能一致）
+--    - BOOLEAN            ：布尔值（TRUE / FALSE / NULL）
+--    - TIMESTAMPTZ        ：即 TIMESTAMP WITH TIME ZONE（带时区时间戳，生产首选！内部统一按 UTC 存储）
+--
+-- 4. 五大完整性约束（Constraints）：
+--    - PRIMARY KEY                  ：唯一 + 非空，自动创建唯一 B-Tree 索引
+--    - NOT NULL                     ：禁止写入 NULL
+--    - UNIQUE                       ：列值（或组合列）不可重复，自动创建唯一索引（默认允许多个 NULL）
+--    - CHECK (boolean_expr)         ：写入/更新时校验表达式必须为 TRUE 或 UNKNOWN（不能为 FALSE）
+--      * 建议显式命名约束：CONSTRAINT ck_tasks_priority CHECK (priority BETWEEN 1 AND 3)
+--    - REFERENCES parent(col) ON DELETE <action> ：外键约束，防止出现指向不存在父记录的“脏数据”
+--      * ON DELETE CASCADE  ：删除父记录（用户）时，自动级联删除其全部子记录（任务）
+--      * ON DELETE SET NULL ：删除父记录时，将子表外键设为 NULL（要求该外键列允许 NULL）
+--      * ON DELETE RESTRICT ：若存在关联子记录，则禁止删除父记录（最保守安全）
+--
+-- 5. 本文件用到的 PostgreSQL 内置函数：
+--    - NOW() -> TIMESTAMPTZ
+--      返回当前事务开始时的带时区时间戳，常作为 created_at / updated_at 的 DEFAULT 值。
+--    - trim(text) -> TEXT
+--      去除字符串首尾空白字符（默认去除空格）。
+--    - char_length(text) -> INTEGER
+--      返回字符串的字符个数（区别于字节数 octet_length，中文每个字计为 1）。
+--      示例：CHECK (char_length(trim(title)) > 0) 可拦截纯空格标题 '   '！
+--
+-- 6. INSERT ... RETURNING col1, col2;
+--    - PostgreSQL 强大特性：在 INSERT / UPDATE / DELETE 末尾加 RETURNING id（或 RETURNING *），
+--      无需再发一次 SELECT 即可直接拿回自增生成的 id 与默认时间戳。
+-- ============================================================================
+
+-- 清理旧表（注意删除顺序：先删有外键依赖的子表 tasks，再删父表 users）
+DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS users;
+
+-- ----------------------------------------------------------------------------
+-- TODO 1: 创建 users 表
+-- 要求字段与约束：
+--   - id         : 自增主键 (INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY)
+--   - username   : VARCHAR(50)，NOT NULL 且 UNIQUE
+--   - email      : VARCHAR(120)，NOT NULL 且 UNIQUE
+--   - is_active  : BOOLEAN，NOT NULL，DEFAULT TRUE
+--   - created_at : TIMESTAMPTZ，NOT NULL，DEFAULT NOW()
+-- 验证要点：
+--   建表后在 psql 执行 \d users，应能看到主键约束 users_pkey 与两条唯一约束索引。
+-- ----------------------------------------------------------------------------
+-- TODO: 在下方编写 CREATE TABLE users (...);
+
+
+-- ----------------------------------------------------------------------------
+-- TODO 2: 创建 tasks 表
+-- 要求字段与约束：
+--   - id          : 自增主键 (INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY)
+--   - title       : VARCHAR(200)，NOT NULL，且添加 CHECK 约束确保去掉首尾空格后长度 > 0
+--                   提示：CONSTRAINT ck_tasks_title_non_empty CHECK (char_length(trim(title)) > 0)
+--   - description : TEXT，允许为 NULL（不写 NOT NULL 即可）
+--   - status      : VARCHAR(20)，NOT NULL，DEFAULT 'todo'，
+--                   添加 CHECK 约束限制只能为 'todo', 'in_progress', 'done'
+--   - priority    : INTEGER，NOT NULL，DEFAULT 2，
+--                   添加 CHECK 约束限制在 1 到 3 之间 (BETWEEN 1 AND 3)
+--   - user_id     : INTEGER，外键关联 users(id)，
+--                   思考并显式指定 ON DELETE 策略：
+--                   * 若设为 NOT NULL + ON DELETE CASCADE：删用户时其任务一并删除
+--                   * 若允许 NULL + ON DELETE SET NULL：删用户时任务保留但变为未指派
+--   - created_at  : TIMESTAMPTZ，NOT NULL，DEFAULT NOW()
+--   - updated_at  : TIMESTAMPTZ，NOT NULL，DEFAULT NOW()
+-- 边界提示：
+--   如果选择 ON DELETE SET NULL，千万不要给 user_id 加 NOT NULL，否则删除用户时会因冲突而报错！
+-- ----------------------------------------------------------------------------
+-- TODO: 在下方编写 CREATE TABLE tasks (...);
+
+
+-- ----------------------------------------------------------------------------
+-- TODO 3: 插入测试数据并关联查询验证
+-- 要求：
+--   1) 向 users 表插入至少 2 名用户（例如 alice, bob），不手动传 id / is_active / created_at，
+--      让数据库自动填充，并可加 RETURNING id, username, created_at; 查看生成结果。
+--   2) 向 tasks 表插入至少 3 条任务，关联到上述用户的 id（如 1 和 2）。
+--   3) 编写一条 INNER JOIN 查询，输出 t.id, t.title, t.status, t.priority, u.username, t.created_at，
+--      验证外键关联与默认值生效。
+-- ----------------------------------------------------------------------------
+-- TODO: 在下方编写 INSERT 与 SELECT 验证语句
+
+
+-- ----------------------------------------------------------------------------
+-- TODO 4（手动负向测试 - 请在 psql 交互命令行单独逐条执行，不要写入本脚本导致中断）：
+--   1) 尝试插入 priority = 99 的任务：
+--      -> 预期触发 CHECK 约束错误（SQLSTATE 23514: new row for relation "tasks" violates check constraint）
+--   2) 尝试插入 title = '   '（纯空格）的任务：
+--      -> 预期触发标题非空 CHECK 约束错误（SQLSTATE 23514）
+--   3) 尝试插入 user_id = 9999 的任务：
+--      -> 预期触发外键约束错误（SQLSTATE 23503: violates foreign key constraint）
+--   4) 尝试插入重复的 email 到 users 表：
+--      -> 预期触发唯一约束错误（SQLSTATE 23505: duplicate key value violates unique constraint）
+-- ----------------------------------------------------------------------------

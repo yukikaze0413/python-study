@@ -1,7 +1,7 @@
-# 第 2 周：Python 进阶与工程习惯
+# 第 2 周：Python 进阶与工程基础
 
 - **所属阶段**：第一阶段（Python 编程与工程基础）
-- **学习日期**：2026.11.30 — 2026.12.06（Day 8 – Day 14）
+- **学习周期**：2026.12.04—2026.12.11（Day 08 — Day 13，每周 5 天制）
 - **本周目标**：从“会写 Python 代码”过渡到“能够组织 Python 项目”。
 
 ---
@@ -10,17 +10,16 @@
 
 本周承接第 1 周的命令行任务管理器，通过**面向对象编程、进阶语法、装饰器与上下文管理器、模块化与虚拟环境、异常设计与异步入门**，将单文件脚本逐步重构为结构清晰、可维护的多文件 Python 项目。
 
-| 天数 | 日期 | 主题 | 学习指南 | 练习脚手架 | 复盘笔记 |
+| 天数 | 日期 | 主题 | 学习指南 | 练习脚手架 | 每日笔记 |
 |---|---|---|---|---|---|
-| Day 8 | 11 月 30 日 | 面向对象编程基础 | [study_guide.md](day08-oop-basics/study_guide.md) | [exercise.py](day08-oop-basics/exercise.py) | [notes.md](day08-oop-basics/notes.md) |
-| Day 9 | 12 月 1 日 | 继承、组合与特殊方法 | [study_guide.md](day09-inheritance-composition/study_guide.md) | [exercise.py](day09-inheritance-composition/exercise.py) | [notes.md](day09-inheritance-composition/notes.md) |
-| Day 10 | 12 月 2 日 | Python 常用高级特性 | [study_guide.md](day10-advanced-syntax/study_guide.md) | [exercise.py](day10-advanced-syntax/exercise.py) / [sample.log](day10-advanced-syntax/sample.log) | [notes.md](day10-advanced-syntax/notes.md) |
-| Day 11 | 12 月 3 日 | 装饰器与上下文管理器 | [study_guide.md](day11-decorators-context-managers/study_guide.md) | [exercise.py](day11-decorators-context-managers/exercise.py) | [notes.md](day11-decorators-context-managers/notes.md) |
-| Day 12 | 12 月 4 日 | 虚拟环境、包管理与模块 | [study_guide.md](day12-venv-packages-modules/study_guide.md) | [main.py](day12-venv-packages-modules/main.py) / [task_app/](day12-venv-packages-modules/task_app/) | [notes.md](day12-venv-packages-modules/notes.md) |
-| Day 13 | 12 月 5 日 | 异常设计与异步编程入门 | [study_guide.md](day13-exceptions-async-intro/study_guide.md) | [exercise.py](day13-exceptions-async-intro/exercise.py) | [notes.md](day13-exceptions-async-intro/notes.md) |
-| Day 14 | 12 月 6 日 | 第二周复盘与验收 | [study_guide.md](day14-week2-review/study_guide.md) | [exercise.py](day14-week2-review/exercise.py) / [refactor_checklist.md](day14-week2-review/refactor_checklist.md) | [notes.md](day14-week2-review/notes.md) |
+| Day 08 | 12 月 4 日 | 面向对象编程基础（已完成） | [study_guide.md](./day08-oop-basics/study_guide.md) | [exercise.py](./day08-oop-basics/exercise.py) | [notes.md](./day08-oop-basics/notes.md) |
+| Day 09 | 12 月 7 日 | 继承、组合与特殊方法（已完成） | [study_guide.md](./day09-inheritance-composition/study_guide.md) | [exercise.py](./day09-inheritance-composition/exercise.py) | [notes.md](./day09-inheritance-composition/notes.md) |
+| Day 10 | 12 月 8 日 | Python 常用高级特性（已完成） | [study_guide.md](./day10-advanced-syntax/study_guide.md) | [exercise.py](./day10-advanced-syntax/exercise.py) / [sample.log](./day10-advanced-syntax/sample.log) | [notes.md](./day10-advanced-syntax/notes.md) |
+| Day 11 | 12 月 9 日 | 装饰器与上下文管理器（已完成） | [study_guide.md](./day11-decorators-context-managers/study_guide.md) | [exercise.py](./day11-decorators-context-managers/exercise.py) | [notes.md](./day11-decorators-context-managers/notes.md) |
+| Day 12 | 12 月 10 日 | 虚拟环境、多模块拆分与 logging / .env 配置（已完成） | [study_guide.md](./day12-venv-modules-logging/study_guide.md) | [.env.example](./day12-venv-modules-logging/.env.example) / [logging_config_exercise.py](./day12-venv-modules-logging/logging_config_exercise.py) / [main.py](./day12-venv-modules-logging/main.py) / [requirements.txt](./day12-venv-modules-logging/requirements.txt) / [task_app/](./day12-venv-modules-logging/task_app/) | [notes.md](./day12-venv-modules-logging/notes.md) |
+| Day 13 | 12 月 11 日 | 自定义异常、异步编程入门与第 2 周验收（已完成） | [study_guide.md](./day13-exceptions-async-review/study_guide.md) | [exercise.py](./day13-exceptions-async-review/exercise.py) / [refactor_checklist.md](./day13-exceptions-async-review/refactor_checklist.md) / [week2_acceptance_exercise.py](./day13-exceptions-async-review/week2_acceptance_exercise.py) / [task_manager_v2/](./day13-exceptions-async-review/task_manager_v2/) | [notes.md](./day13-exceptions-async-review/notes.md) |
 
-- 周日复盘表：[week_review.md](week_review.md)
+- 周五复盘表：[week_review.md](week_review.md)
 
 ---
 
@@ -39,12 +38,12 @@
 
 ## 本周验收标准
 
-每周日（Day 14）对照以下清单逐项检查，未达标前不要盲目跳过：
+周五（Day 13）对照以下清单逐项检查，未达标前不要盲目跳过：
 
-- [ ] 能创建结构清晰的 Python 项目。
-- [ ] 能使用类、模块、虚拟环境。
-- [ ] 能读懂基础异步代码。
-- [ ] 任务管理器不再是单文件脚本。
+- [x] 能创建结构清晰的 Python 项目。
+- [x] 能使用类、模块、虚拟环境。
+- [x] 能读懂基础异步代码。
+- [x] 任务管理器不再是单文件脚本。
 
 ---
 

@@ -1,0 +1,93 @@
+# ==============================================================================
+# Day 57（第 11 周）动手练习：FastAPI + Research Agent 后端 Dockerfile 模板
+# ==============================================================================
+# 学习目标 / 业务背景：
+#   将 Python Agent 后端打包为体积精简、构建层缓存高效、默认非 root 运行且带健康检查的
+#   生产级容器镜像，消除“在我电脑上能跑，到服务器就报错”的环境差异问题。
+#
+# 使用与验证方式（Windows PowerShell / Linux 通用）：
+#   1. 将本文件复制到你的项目根目录并重命名为 `Dockerfile`（同级需准备 `.dockerignore`）。
+#   2. 逐项补全下方 TODO 1 ~ TODO 7。
+#   3. 构建镜像并本地试运行：
+#      docker build -t research-agent-api:dev .
+#      docker run --rm -p 8000:8000 --env-file .env research-agent-api:dev
+#   4. 验证容器内当前运行用户是否为非 root：
+#      docker run --rm research-agent-api:dev whoami   # 预期输出 appuser
+#
+# 核心 Dockerfile 指令与参数速查（Directive Reference）：
+#   1. FROM <image>:<tag> [AS <stage>]
+#      - 作用：指定基础镜像。生产务必锁定小版本（如 `python:3.11-slim`），切忌用 `latest` 导致构建不可复现；
+#        Python 生态优先用 Debian `-slim` 而非 `alpine`（避免编译 wheel/psycopg/numpy 踩 musl 坑）。
+#   2. ENV <KEY>=<VALUE> ...
+#      - 常用 Python 生产环境变量：
+#        * `PYTHONDONTWRITEBYTECODE=1`：禁止写入 `.pyc` 字节码文件，减小镜像体积；
+#        * `PYTHONUNBUFFERED=1`：关闭标准输出缓冲，确保 `print`/`logging` 实时出现在 `docker logs` 中；
+#        * `PIP_NO_CACHE_DIR=1`：禁止 pip 在镜像层中缓存下载包，瘦身数十至数百 MB。
+#   3. WORKDIR <path>
+#      - 作用：设置后续 RUN / COPY / CMD 的默认工作目录（目录不存在会自动创建），不要用 `RUN cd /app`。
+#   4. COPY [--chown=<user>:<group>] <src> <dest>
+#      - 缓存策略核心：Docker 按指令逐层缓存。**先只 COPY `requirements.txt` 并 `pip install`，最后再 `COPY . /app`**；
+#        这样只改业务代码时无需重装全部 Python 依赖，构建时间从数分钟降至数秒！
+#      - `.dockerignore` 必配：排除 `.env`、`.git`、`.venv`、`__pycache__`、本地测试数据库，既防密钥打进镜像又提速。
+#   5. RUN <command>
+#      - 作用：在构建阶段执行命令。安装 Debian 依赖时必须在同一条 `RUN` 内合并 `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*`，
+#        否则 apt 索引会永久留在中间层导致镜像虚胖！
+#   6. USER <username|uid>
+#      - 作用：切换后续指令与容器运行时身份。生产容器遵循最小权限原则，禁止默认以 `root` 跑 Web 服务。
+#   7. EXPOSE <port>[/tcp|/udp]
+#      - 作用：声明容器监听端口（仅作为文档与元信息，实际宿主机端口映射仍由 `docker run -p` 或 Compose `ports` 决定）。
+#   8. HEALTHCHECK [--interval=30s] [--timeout=5s] [--start-period=15s] [--retries=3] CMD <cmd>
+#      - 参数：`interval` 探测间隔；`timeout` 单次超时；`start-period` 启动宽限期（宽限期内失败不计入 retries）；
+#        `retries` 连续失败多少次标记为 `unhealthy`。退出码 `0` 表示健康，`1` 表示不健康。
+#   9. CMD ["exec", "arg1", ...] vs ENTRYPOINT
+#      - 务必使用 JSON exec 数组形式（`CMD ["uvicorn", ...]`）而非 shell 字符串形式，
+#        确保主进程 PID 1 能直接接收 `SIGTERM` 信号实现优雅停机（Graceful Shutdown）。
+# ==============================================================================
+
+# TODO 1: 选择固定版本的精简 Python 镜像（推荐 python:3.11-slim 或 python:3.12-slim）
+# 要求：与你本地开发环境的 Python 主版本一致，避免依赖 wheel 或语法差异。
+FROM python:3.11-slim
+
+# 禁止生成 .pyc 文件，并确保 stdout/stderr 日志实时输出到 docker logs
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# TODO 2: 按需安装最小系统依赖并清理 apt 缓存
+# 要求：
+#   - 若依赖 psycopg（C 扩展版）、编译工具或需要 curl 做容器内健康检查，取消下方注释并只保留最小必需包；
+#   - 必须在同一条 RUN 指令末尾清理 `/var/lib/apt/lists/*`，防止镜像膨胀。
+# 提示：
+# RUN apt-get update && apt-get install -y --no-install-recommends curl \
+#     && rm -rf /var/lib/apt/lists/*
+
+# TODO 3: 利用构建层缓存 —— 先只复制依赖清单并安装依赖，再复制业务代码
+# 要求：
+#   - 若使用 requirements.txt，确认镜像中能正确安装全部生产依赖；
+#   - 若使用 pyproject.toml / uv，请替换为复制 `pyproject.toml` + `uv.lock` 并执行同步安装。
+COPY requirements.txt /app/requirements.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+
+# TODO 4: 复制项目源代码（必须配合项目根目录的 `.dockerignore`）
+# 验收要点：构建后可执行 `docker run --rm <image> ls -la /app`，确认 `.env` 和 `.git` 绝没有被打进镜像！
+COPY . /app
+
+# TODO 5: 创建非 root 用户 `appuser`、授予 `/app` 属主权限并切换运行身份
+# 要求：取消下方注释启用最小权限运行；若项目在运行期需要写缓存/临时目录，确保该目录也归 `appuser` 所有。
+# 提示：
+# RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+# USER appuser
+
+EXPOSE 8000
+
+# TODO 6: 添加容器级 HEALTHCHECK，周期性探测 `/health` 端点
+# 要求：使用内置 Python `urllib.request`（不依赖 curl 也能工作）或 curl，探测失败返回非 0 退出码。
+# 提示：
+# HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+#   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" || exit 1
+
+# TODO 7: 将 `app.main:app` 替换为你实际的 FastAPI 应用入口模块路径
+# 关键坑点：容器内必须绑定 `--host 0.0.0.0`（不可用 127.0.0.1），否则宿主机与 Nginx 无法转发流量进入容器！
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

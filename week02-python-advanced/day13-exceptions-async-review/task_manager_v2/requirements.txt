@@ -1,0 +1,5 @@
+# task_manager_v2 依赖清单
+# 本项目核心功能仅依赖 Python 3.10+ 标准库（asyncio、json、logging、functools、argparse），
+# 无需安装第三方运行依赖即可在独立虚拟环境中零依赖运行。
+# 若需扩展单元测试（第 3 周起），可取消下方注释安装 pytest：
+# pytest>=8.0.0

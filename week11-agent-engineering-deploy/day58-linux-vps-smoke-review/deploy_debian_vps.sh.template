@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Day 58（第 11 周）动手练习：Debian VPS 一键部署与健康检查脚本模板
+# ==============================================================================
+# 学习目标 / 业务背景：
+#   手敲一长串部署命令既容易漏步骤又难以复现。本脚本要求编写一个具备“严格失败退出、
+#   前置依赖与密钥权限检查、配置预校验、零残留重启、自动健康轮询与故障自动吐日志”
+#   的生产级 Bash 部署脚本，用于 Debian VPS 的首次部署与后续一键更新。
+#
+# 使用与验证方式（Debian / Ubuntu Linux 终端）：
+#   1. 复制为 `deploy_debian_vps.sh`，并**务必确保换行符为 LF（非 Windows CRLF）**：
+#      # 若从 Windows 上传遇到 `/usr/bin/env: 'bash\r': No such file or directory`，执行：
+#      sed -i 's/\r$//' deploy_debian_vps.sh
+#   2. 补全下方 TODO 1 ~ TODO 8。
+#   3. 先用 Bash 静态语法检查，再赋权执行：
+#      bash -n deploy_debian_vps.sh
+#      chmod +x deploy_debian_vps.sh
+#      ./deploy_debian_vps.sh
+#   4. 支持通过环境变量覆盖默认配置，例如：
+#      HEALTH_URL="http://127.0.0.1:8000/health" MAX_WAIT_SECONDS=60 ./deploy_debian_vps.sh
+#
+# 核心 Bash / Linux / Docker CLI 命令与参数速查（Shell Reference）：
+#   1. `set -euo pipefail`（Bash 严格模式黄金组合）
+#      - `-e` (`errexit`)：任意命令返回非 0 退出码时立刻终止脚本；
+#      - `-u` (`nounset`)：引用未定义变量时立即报错退出，避免 `rm -rf "$UNSET/"` 灾难；
+#      - `-o pipefail`：管道 `cmd1 | cmd2` 中任意环节失败即判定整条管道失败（默认只看最后一条）。
+#   2. `${VAR:-default}`（Bash 参数默认值展开）
+#      - 当 `VAR` 未设置或为空时展开为 `default`（例如 `MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-45}"`）。
+#   3. `command -v <cmd> >/dev/null 2>&1`
+#      - 作用：POSIX 标准检查命令是否存在于 `PATH` 中（比 `which` 更可靠）；`>/dev/null 2>&1` 静默丢弃 stdout 与 stderr。
+#      - 检查 Compose V2 插件：`docker compose version >/dev/null 2>&1`。
+#   4. 条件测试 `[[ ... ]]`
+#      - `[[ -f ".env" ]]`：存在且为普通文件；`[[ ! -f ".env" ]]` 取反；
+#      - `[[ -d ".git" ]]`：存在且为目录；
+#      - 双括号比单括号 `[ ... ]` 更安全，不会因变量含空格触发词拆分报错。
+#   5. `chmod 600 .env`
+#      - 作用：收紧密钥文件权限为 `rw-------`（仅文件属主可读写，同组与其他用户完全不可读），防止同机其他账号窃取 API Key。
+#   6. `git pull --ff-only`
+#      - 参数：`--ff-only` 仅允许快进合并（Fast-Forward）；若服务器上存在意外本地脏改动导致分叉，直接报错终止而非自动产生冲突提交！
+#   7. `docker compose` 部署核心子命令：
+#      - `docker compose config -q`：静默验证 `docker-compose.yml` 语法及 `${VAR:?}` 必需变量，合法返回 0；
+#      - `docker compose up -d --build --remove-orphans`：`-d` 后台运行、`--build` 重新构建镜像、`--remove-orphans` 清理已从 YAML 删除的旧残留容器；
+#      - `docker compose logs --tail=50 api`：健康检查超时失败时自动输出 `api` 最近 50 行日志辅助排错；
+#      - `docker compose ps`：查看各服务运行与 `healthy` 状态。
+#   8. `curl -fsS <URL> >/dev/null`
+#      - `-f` (`--fail`)：HTTP 4xx/5xx 时返回非 0 退出码（**极关键！不加 `-f` 时 HTTP 500 也会返回退出码 0！**）；
+#      - `-s` (`--silent`)：隐藏进度条；`-S` (`--show-error`)：配合 `-s` 在报错时仍打印错误原因；
+#      - 可补充 `--max-time 3` 防止单次探测挂死。
+#   9. `docker image prune -f`
+#      - 作用：`-f` 免交互清理无标签悬空镜像（`<none>`），防止反复 `--build` 占满 VPS 小容量系统盘。
+# ==============================================================================
+
+# 严格模式：任意命令失败即退出(-e)、引用未定义变量报错(-u)、管道任一环节失败即失败(-o pipefail)
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-$(pwd)}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/health}"
+MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-45}"
+
+echo "[1/6] 检查运行目录与前置依赖..."
+cd "$APP_DIR"
+
+# TODO 1: 检查 `docker` 与 `docker compose`（以及 `curl`）命令是否可用；任一缺失则打印清晰中文提示并 `exit 1`
+# 要求：分别校验 `command -v docker`、`docker compose version` 与 `command -v curl`。
+# 提示: command -v docker >/dev/null 2>&1 || { echo "错误：未安装 docker"; exit 1; }
+
+# TODO 2: 检查 `.env` 与 `docker-compose.yml` 是否存在；若 `.env` 缺失则提示基于 `.env.example` 创建并 `exit 1`
+# 提示: if [[ ! -f ".env" ]]; then echo "..."; exit 1; fi
+
+# TODO 3: 检查并收紧 `.env` 文件权限为 600（仅属主可读写），防范密钥泄露风险
+# 提示: chmod 600 .env
+
+echo "[2/6] 拉取最新代码（如当前目录为 Git 仓库）..."
+# TODO 4: 若 `.git` 目录存在，执行 `git pull --ff-only` 安全快进拉取最新代码
+# 提示: if [[ -d ".git" ]]; then git pull --ff-only; fi
+
+echo "[3/6] 校验 Docker Compose 配置..."
+# TODO 5: 运行 `docker compose config -q` 验证 YAML 语法与所有 `${VAR:?}` 必需环境变量，不通过会在严格模式下自动终止
+
+echo "[4/6] 构建镜像并后台启动服务栈..."
+# TODO 6: 运行 `docker compose up -d --build --remove-orphans` 完成镜像构建与服务栈无残留启动
+
+echo "[5/6] 等待服务健康检查通过 ($HEALTH_URL)..."
+# TODO 7: 编写健康检查轮询循环（总计最多等待 `MAX_WAIT_SECONDS` 秒，每 3 秒探测一次）：
+#   要求：
+#   1. 维护 `elapsed=0` 计数器，在 `while (( elapsed < MAX_WAIT_SECONDS )); do ... done` 中探测；
+#   2. 使用 `if curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null; then ... break; fi`；
+#   3. 若未通过，执行 `sleep 3` 并累加 `elapsed=$((elapsed + 3))`；
+#   4. 若循环结束仍未健康，打印失败告警、输出最近 50 行后端日志（`docker compose logs --tail=50 api`）并以 `exit 1` 终止！
+
+echo "[6/6] 查看服务状态并清理悬空镜像..."
+# TODO 8: 执行 `docker compose ps` 展示全部容器运行与健康状态，并执行 `docker image prune -f` 释放旧构建悬空镜像空间
+
+echo "部署流程脚本模板执行完毕！（请先补全全部 TODO 再投入真实部署）"
