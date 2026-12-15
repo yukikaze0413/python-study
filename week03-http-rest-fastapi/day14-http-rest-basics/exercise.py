@@ -104,7 +104,19 @@ def inspect_get_request(
     # 2. 调用 resp.raise_for_status() 检查响应是否成功
     # 3. 通过 resp.elapsed.total_seconds() * 1000 计算耗时毫秒数
     # 4. 使用 resp.json() 解析响应，读取 "args" 和 "headers"
-    raise NotImplementedError("请完成 inspect_get_request 函数")
+    url = f"{base_url.rstrip('/')}/get"
+    resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json()
+    elapsed_ms = round(resp.elapsed.total_seconds() * 1000, 2)
+
+    return {
+        "status_code": resp.status_code,
+        "request_url": resp.url,
+        "received_args": data.get("args", {}),
+        "received_headers": data.get("headers", {}),
+        "elapsed_ms": elapsed_ms,
+    }
 
 
 def send_json_mutation(
@@ -150,7 +162,23 @@ def send_json_mutation(
     # 2. 调用 resp.raise_for_status()
     # 3. 从 resp.headers.get("Content-Type", "") 读取响应类型
     # 4. 从 resp.json().get("json") 获取服务端回显的 JSON 数据
-    raise NotImplementedError("请完成 send_json_mutation 函数")
+    url = f"{base_url.rstrip('/')}/{normalized_method.lower()}"
+    resp = requests.request(
+        normalized_method,
+        url,
+        json=payload,
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+
+    return {
+        "method": normalized_method,
+        "status_code": resp.status_code,
+        "content_type": resp.headers.get("Content-Type", ""),
+        "echoed_json": data.get("json"),
+    }
+
 
 
 def check_status_code(
@@ -188,7 +216,20 @@ def check_status_code(
     # 1. category 可以用 f"{resp.status_code // 100}xx" 计算
     # 2. 在 try 块中调用 resp.raise_for_status()，捕获 requests.HTTPError 记录 str(exc)
     # 3. 注意：本函数不要把 HTTPError 继续向外抛出，而是整理到返回字典中
-    raise NotImplementedError("请完成 check_status_code 函数")
+    resp = requests.get(f"{base_url.rstrip('/')}/status/{code}", timeout=timeout)
+    category = f"{resp.status_code//100}xx"
+    error_message = None
+    try:
+        resp.raise_for_status()
+    except requests.HTTPError as exc:
+        error_message = str(exc)
+    return {
+        "status_code" : resp.status_code,
+        "ok" : resp.ok,
+        "category" : category,
+        "error_message" :error_message
+    }
+    
 
 
 def safe_fetch_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
@@ -221,7 +262,19 @@ def safe_fetch_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
     # 2. requests.HTTPError -> 记录 exc.response.status_code，error 中说明"HTTP 错误"
     # 3. ValueError (requests.exceptions.JSONDecodeError 是 ValueError 子类) -> 说明"响应不是合法 JSON"
     # 4. requests.RequestException -> 说明"网络请求异常"
-    raise NotImplementedError("请完成 safe_fetch_json 函数")
+    try:
+        resp = requests.get(url, timeout = timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        return {"success": True, "status_code": resp.status_code, "data": data, "error": None}
+    except requests.Timeout as exc:
+        return {"success": False, "status_code": None, "data": None, "error": f"请求超时:{exc}"}
+    except requests.HTTPError as exc:
+        return {"success": False, "status_code": exc.response.status_code if exc.response is not None else None, "data": None, "error": f"HTTP错误:{exc}"}
+    except ValueError as exc:
+        return {"success": False, "status_code": resp.status_code, "data": None, "error": f"响应不是合法json:{exc}"}
+    except requests.RequestException as exc:
+        return {"success": False, "status_code": None, "data": None, "error": f"网络请求异常：{exc}"}
 
 
 if __name__ == "__main__":
