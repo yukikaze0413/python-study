@@ -134,12 +134,55 @@ def create_task(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         4. 调用 `_allocate_id()` 与 `now = _now_iso()` 新建一个干净的任务字典（不要直接原地修改外部 `payload`！），
            存入 `TASKS_DB[task_id] = task` 并返回。
     """
-    # TODO: 按上述说明实现任务创建逻辑
-    # 提示：注意不要直接修改外部传入的 payload 字典，新建一个干净的 task 字典存入 TASKS_DB。
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 create_task",
-    )
+    raw_title = payload.get("title")
+    if not isinstance(raw_title, str) or not raw_title.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="title 不能为空",
+        )
+
+    description = payload.get("description", "")
+    if not isinstance(description, str):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="description 必须是字符串",
+        )
+
+    task_status = payload.get("status", "todo")
+    if not isinstance(task_status, str) or task_status not in VALID_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"status 必须是 {sorted(VALID_STATUSES)} 之一",
+        )
+
+    priority = payload.get("priority", "medium")
+    if not isinstance(priority, str) or priority not in VALID_PRIORITIES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"priority 必须是 {sorted(VALID_PRIORITIES)} 之一",
+        )
+
+    tags = payload.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="tags 必须是字符串列表",
+        )
+
+    task_id = _allocate_id()
+    now = _now_iso()
+    task = {
+        "id": task_id,
+        "title": raw_title.strip(),
+        "description": description.strip(),
+        "status": task_status,
+        "priority": priority,
+        "tags": list(tags),
+        "created_at": now,
+        "updated_at": now,
+    }
+    TASKS_DB[task_id] = task
+    return task
 
 
 @app.get("/api/v1/tasks", tags=["tasks"])
@@ -179,11 +222,48 @@ def list_tasks(
         5. 计算 `total = len(filtered)`，再切片 `items = filtered[offset : offset + limit]`。
         6. 返回 `{"items": items, "total": total, "limit": limit, "offset": offset}`。
     """
-    # TODO: 实现过滤、搜索与分页逻辑
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 list_tasks",
-    )
+    if not (1 <= limit <= 100):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="limit 必须在 1 到 100 之间",
+        )
+    if offset < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="offset 必须大于等于 0",
+        )
+    if task_status is not None and task_status not in VALID_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"task_status 必须是 {sorted(VALID_STATUSES)} 之一",
+        )
+    if priority is not None and priority not in VALID_PRIORITIES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"priority 必须是 {sorted(VALID_PRIORITIES)} 之一",
+        )
+
+    filtered = list(TASKS_DB.values())
+    if task_status is not None:
+        filtered = [task for task in filtered if task["status"] == task_status]
+    if priority is not None:
+        filtered = [task for task in filtered if task["priority"] == priority]
+    if q is not None and q.strip():
+        keyword = q.strip().lower()
+        filtered = [
+            task
+            for task in filtered
+            if keyword in task["title"].lower() or keyword in task["description"].lower()
+        ]
+
+    total = len(filtered)
+    items = filtered[offset : offset + limit]
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @app.get("/api/v1/tasks/{task_id}", tags=["tasks"])
@@ -204,11 +284,13 @@ def get_task(task_id: int) -> dict[str, Any]:
         1. 使用 `task = TASKS_DB.get(task_id)` 查找任务。
         2. 若 `task is None`，抛出 404 `HTTPException`；否则返回 `task`。
     """
-    # TODO: 实现单条任务查询
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 get_task",
-    )
+    task = TASKS_DB.get(task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+    return task
 
 
 @app.put("/api/v1/tasks/{task_id}", tags=["tasks"])
@@ -236,11 +318,63 @@ def update_task(
         3. 若请求体包含 `title`/`status`/`priority`，按与 `create_task` 相同的规则校验，不合法抛 400（且不要在校验失败前局部修改原数据）。
         4. 应用更新并将 `task["updated_at"] = _now_iso()`，返回 `task`。
     """
-    # TODO: 实现任务更新逻辑
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 update_task",
-    )
+    task = TASKS_DB.get(task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+
+    updates: dict[str, Any] = {}
+
+    if "title" in payload:
+        raw_title = payload["title"]
+        if not isinstance(raw_title, str) or not raw_title.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="title 不能为空",
+            )
+        updates["title"] = raw_title.strip()
+
+    if "description" in payload:
+        description = payload["description"]
+        if not isinstance(description, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="description 必须是字符串",
+            )
+        updates["description"] = description.strip()
+
+    if "status" in payload:
+        task_status = payload["status"]
+        if not isinstance(task_status, str) or task_status not in VALID_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"status 必须是 {sorted(VALID_STATUSES)} 之一",
+            )
+        updates["status"] = task_status
+
+    if "priority" in payload:
+        priority = payload["priority"]
+        if not isinstance(priority, str) or priority not in VALID_PRIORITIES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"priority 必须是 {sorted(VALID_PRIORITIES)} 之一",
+            )
+        updates["priority"] = priority
+
+    if "tags" in payload:
+        tags = payload["tags"]
+        if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="tags 必须是字符串列表",
+            )
+        updates["tags"] = list(tags)
+
+    task.update(updates)
+    task["updated_at"] = _now_iso()
+    return task
 
 
 @app.delete(
@@ -265,11 +399,13 @@ def delete_task(task_id: int) -> Response:
         2. 从 `TASKS_DB` 中删除该条目（`del TASKS_DB[task_id]` 或 `TASKS_DB.pop(task_id)`）。
         3. 返回 `Response(status_code=status.HTTP_204_NO_CONTENT)`（不要返回 dict 或字符串）。
     """
-    # TODO: 实现任务删除逻辑
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 delete_task",
-    )
+    if task_id not in TASKS_DB:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+    del TASKS_DB[task_id]
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 if __name__ == "__main__":
