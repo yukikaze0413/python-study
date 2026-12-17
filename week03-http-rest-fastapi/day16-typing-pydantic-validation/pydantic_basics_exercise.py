@@ -92,8 +92,7 @@ def normalize_tag(tag: str) -> str:
     实现步骤与边界条件:
         1. 调用 `tag.strip().lower()` 并返回结果。
     """
-    # TODO: 实现标签清洗逻辑
-    raise NotImplementedError("请完成 normalize_tag")
+    return tag.strip().lower()
 
 
 def parse_task_id(raw_id: Union[int, str]) -> Optional[int]:
@@ -119,8 +118,17 @@ def parse_task_id(raw_id: Union[int, str]) -> Optional[int]:
         3. 若 `isinstance(raw_id, str)`，先 `.strip()`，尝试 `int(...)`（捕获 `ValueError` 返回 `None`），再判断是否 `> 0`。
         4. 其他意外类型统一返回 `None`。
     """
-    # TODO: 实现解析逻辑（注意排除 bool！）
-    raise NotImplementedError("请完成 parse_task_id")
+    if isinstance(raw_id, bool):
+        return None
+    if isinstance(raw_id, int):
+        return raw_id if raw_id > 0 else None
+    if isinstance(raw_id, str):
+        try:
+            parsed = int(raw_id.strip())
+        except ValueError:
+            return None
+        return parsed if parsed > 0 else None
+    return None
 
 
 def count_tasks_by_priority(priorities: list[str]) -> dict[str, int]:
@@ -136,8 +144,10 @@ def count_tasks_by_priority(priorities: list[str]) -> dict[str, int]:
         1. 初始化空字典 `counts: dict[str, int] = {}`。
         2. 遍历 `priorities`，用 `counts[p] = counts.get(p, 0) + 1`（或使用 `collections.Counter` 后转 `dict`）累加统计。
     """
-    # TODO: 实现统计逻辑
-    raise NotImplementedError("请完成 count_tasks_by_priority")
+    counts: dict[str, int] = {}
+    for priority in priorities:
+        counts[priority] = counts.get(priority, 0) + 1
+    return counts
 
 
 # =============================================================================
@@ -168,12 +178,11 @@ class TaskCreate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=False)
 
-    # TODO: 在下方替换占位 pass，定义完整字段与校验器
-    title: str = Field(..., description="任务标题")
-    description: Optional[str] = Field(default=None, max_length=500)
-    priority: PriorityLevel = Field(default="medium")
-    tags: list[str] = Field(default_factory=list)
-    due_date: Optional[date] = Field(default=None)
+    title: str = Field(..., min_length=1, max_length=100, description="任务标题")
+    description: Optional[str] = Field(default=None, max_length=500, description="任务详细描述")
+    priority: PriorityLevel = Field(default="medium", description="任务优先级")
+    tags: list[str] = Field(default_factory=list, description="任务标签列表")
+    due_date: Optional[date] = Field(default=None, description="任务截止日期")
 
     @field_validator("title")
     @classmethod
@@ -195,8 +204,12 @@ class TaskCreate(BaseModel):
             3. 若 `len(cleaned) > 100`，抛出 `ValueError("任务标题长度不能超过 100")`。
             4. 返回 `cleaned`。
         """
-        # TODO: 去除首尾空白；若结果为空或长度超过 100 则抛出 ValueError
-        raise NotImplementedError("请完成 TaskCreate.validate_title")
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("任务标题不能为空")
+        if len(cleaned) > 100:
+            raise ValueError("任务标题长度不能超过 100")
+        return cleaned
 
     @field_validator("tags")
     @classmethod
@@ -214,8 +227,8 @@ class TaskCreate(BaseModel):
             2. 跳过空字符串（清洗后 `""` 不保留）。
             3. 保序去重（不要用 `list(set(...))`，会打乱顺序！可用 `seen` 集合或 `list(dict.fromkeys(...))`）。
         """
-        # TODO: 清洗每个 tag（去空白、小写）、过滤空串、保序去重
-        raise NotImplementedError("请完成 TaskCreate.validate_tags")
+        cleaned = [tag for item in value if (tag := normalize_tag(item))]
+        return list(dict.fromkeys(cleaned))
 
 
 class Task(TaskCreate):
@@ -260,8 +273,11 @@ class Task(TaskCreate):
             注意：由于开启了 `validate_assignment=True`，在方法内给 `self.completed_at` 赋值时，
             只要条件分支已满足就不会无限递归；若担心递归也可使用 `object.__setattr__(self, "completed_at", ...)`。
         """
-        # TODO: 实现 status 与 completed_at 的一致性规则，并返回 self
-        raise NotImplementedError("请完成 Task.sync_completed_at")
+        if self.status == "done" and self.completed_at is None:
+            object.__setattr__(self, "completed_at", datetime.now())
+        elif self.status != "done" and self.completed_at is not None:
+            raise ValueError("未完成任务不能设置 completed_at")
+        return self
 
 
 class TaskStorePayload(BaseModel):
@@ -294,8 +310,8 @@ def dump_tasks_json(tasks: list[Task]) -> str:
         1. 构造 `payload = TaskStorePayload(tasks=tasks)`。
         2. 调用并返回 `payload.model_dump_json(indent=2)`（Pydantic v2 会自动将 `date`/`datetime` 转为 ISO 8601 字符串）。
     """
-    # TODO: 使用 TaskStorePayload 和 model_dump_json(indent=2) 实现
-    raise NotImplementedError("请完成 dump_tasks_json")
+    payload = TaskStorePayload(tasks=tasks)
+    return payload.model_dump_json(indent=2)
 
 
 def load_tasks_json(raw_json: str) -> list[Task]:
@@ -314,8 +330,8 @@ def load_tasks_json(raw_json: str) -> list[Task]:
         1. 调用 `payload = TaskStorePayload.model_validate_json(raw_json)`。
         2. 返回 `payload.tasks`；不要在函数内部吞掉 `ValidationError`。
     """
-    # TODO: 实现反序列化逻辑
-    raise NotImplementedError("请完成 load_tasks_json")
+    payload = TaskStorePayload.model_validate_json(raw_json)
+    return payload.tasks
 
 
 # =============================================================================

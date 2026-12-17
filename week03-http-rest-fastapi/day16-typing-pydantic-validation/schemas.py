@@ -93,9 +93,8 @@ class SubTask(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    # TODO: 使用 Field(...) 为 title 添加 min_length=1, max_length=100 约束
-    title: str
-    done: bool = False
+    title: str = Field(..., min_length=1, max_length=100, description="子任务标题")
+    done: bool = Field(default=False, description="子任务是否完成")
 
 
 class TaskCreate(BaseModel):
@@ -116,13 +115,12 @@ class TaskCreate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    # TODO: 补充完整的 Field(...) 约束
-    title: str = Field(..., description="任务标题")
-    description: str = Field(default="", description="任务详细描述")
-    status: TaskStatus = TaskStatus.TODO
-    priority: TaskPriority = TaskPriority.MEDIUM
-    tags: list[str] = Field(default_factory=list, description="任务标签列表")
-    subtasks: list[SubTask] = Field(default_factory=list, description="嵌套子任务列表")
+    title: str = Field(..., min_length=1, max_length=100, description="任务标题")
+    description: str = Field(default="", max_length=1000, description="任务详细描述")
+    status: TaskStatus = Field(default=TaskStatus.TODO, description="任务状态")
+    priority: TaskPriority = Field(default=TaskPriority.MEDIUM, description="任务优先级")
+    tags: list[str] = Field(default_factory=list, max_length=10, description="任务标签列表")
+    subtasks: list[SubTask] = Field(default_factory=list, max_length=20, description="嵌套子任务列表")
     due_date: datetime | None = Field(default=None, description="任务截止时间（ISO 8601）")
 
     @field_validator("tags")
@@ -144,12 +142,15 @@ class TaskCreate(BaseModel):
             2. 若 `not tag`（空字符串）则跳过；若 `len(tag) > 30` 则抛出 `ValueError("单个标签长度不能超过 30 个字符")`。
             3. 使用 `list(dict.fromkeys(cleaned))` 去重并保持首次出现顺序后返回。
         """
-        # TODO: 按上述步骤清洗并校验标签列表（完成后替换下方占位 return）
-        # 提示：
-        # 1. 遍历 value，对每个元素 strip().lower()
-        # 2. 跳过空字符串；若长度 > 30 抛出 ValueError
-        # 3. 使用 dict.fromkeys(...) 去重并保持顺序
-        return value
+        cleaned: list[str] = []
+        for item in value:
+            tag = item.strip().lower()
+            if not tag:
+                continue
+            if len(tag) > 30:
+                raise ValueError("单个标签长度不能超过 30 个字符")
+            cleaned.append(tag)
+        return list(dict.fromkeys(cleaned))
 
     @field_validator("due_date")
     @classmethod
@@ -172,12 +173,16 @@ class TaskCreate(BaseModel):
             3. 若 `normalized <= datetime.now(timezone.utc)`，抛出 `ValueError("due_date 必须晚于当前时间")`。
             4. 返回 `normalized`（或原 `value`）。
         """
-        # TODO: 按上述步骤校验截止时间（完成后替换下方占位 return）
-        # 提示：
-        # if value is None: return None
-        # normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-        # 若 normalized <= datetime.now(timezone.utc): raise ValueError("due_date 必须晚于当前时间")
-        return value
+        if value is None:
+            return None
+        normalized = (
+            value.replace(tzinfo=timezone.utc)
+            if value.tzinfo is None
+            else value.astimezone(timezone.utc)
+        )
+        if normalized <= datetime.now(timezone.utc):
+            raise ValueError("due_date 必须晚于当前时间")
+        return normalized
 
 
 class TaskUpdate(BaseModel):
@@ -194,14 +199,25 @@ class TaskUpdate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    # TODO: 为各可选字段补全 Field(...) 约束和 validator
-    title: str | None = None
-    description: str | None = None
-    status: TaskStatus | None = None
-    priority: TaskPriority | None = None
-    tags: list[str] | None = None
-    subtasks: list[SubTask] | None = None
-    due_date: datetime | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=100, description="任务标题")
+    description: str | None = Field(default=None, max_length=1000, description="任务详细描述")
+    status: TaskStatus | None = Field(default=None, description="任务状态")
+    priority: TaskPriority | None = Field(default=None, description="任务优先级")
+    tags: list[str] | None = Field(default=None, max_length=10, description="任务标签列表")
+    subtasks: list[SubTask] | None = Field(default=None, max_length=20, description="嵌套子任务列表")
+    due_date: datetime | None = Field(default=None, description="任务截止时间（ISO 8601）")
+
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return TaskCreate.validate_tags(value)
+
+    @field_validator("due_date")
+    @classmethod
+    def validate_due_date(cls, value: datetime | None) -> datetime | None:
+        return TaskCreate.validate_due_date(value)
 
 
 class TaskResponse(BaseModel):

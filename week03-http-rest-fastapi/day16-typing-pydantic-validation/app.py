@@ -117,11 +117,17 @@ def create_task(payload: TaskCreate) -> dict[str, Any]:
         4. 将 `record` 存入 `TASKS_DB[task_id] = record` 并直接返回 `record`。
         5. 在 Swagger UI 调接口观察：返回 JSON 中是否已被 `response_model=TaskResponse` 自动剔除了 `internal_audit_note`？
     """
-    # TODO: 实现创建任务逻辑并返回记录字典
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 create_task",
-    )
+    task_id = _allocate_id()
+    now = _now_utc()
+    record: dict[str, Any] = {
+        "id": task_id,
+        **payload.model_dump(),
+        "created_at": now,
+        "updated_at": now,
+        "internal_audit_note": "only-for-backend-debug",
+    }
+    TASKS_DB[task_id] = record
+    return record
 
 
 @app.get(
@@ -159,11 +165,29 @@ def list_tasks(
         2. 记录过滤后的 `total = len(filtered)`，再切片 `items = filtered[offset : offset + limit]`。
         3. 返回 `{"items": items, "total": total, "limit": limit, "offset": offset}`；无数据时返回 200 与空列表。
     """
-    # TODO: 实现查询与分页逻辑
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 list_tasks",
-    )
+    filtered = list(TASKS_DB.values())
+    if task_status is not None:
+        filtered = [task for task in filtered if task["status"] == task_status]
+    if priority is not None:
+        filtered = [task for task in filtered if task["priority"] == priority]
+    if q is not None:
+        keyword = q.strip().lower()
+        if keyword:
+            filtered = [
+                task
+                for task in filtered
+                if keyword in task["title"].lower()
+                or keyword in task["description"].lower()
+            ]
+
+    total = len(filtered)
+    items = filtered[offset : offset + limit]
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @app.get(
@@ -189,11 +213,13 @@ def get_task(
         1. 查询 `task = TASKS_DB.get(task_id)`；若为 `None`，抛出 404 `HTTPException`。
         2. 返回 `task`。
     """
-    # TODO: 查找任务，不存在则抛出 404 HTTPException
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 get_task",
-    )
+    task = TASKS_DB.get(task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+    return task
 
 
 @app.patch(
@@ -225,11 +251,35 @@ def patch_task(
         3. 若 `not update_data`（空更新），决定返回 400 或直接返回原 `task`（并在学习笔记中记录你的设计选择）。
         4. 执行 `task.update(update_data)` 并更新 `task["updated_at"] = _now_utc()`，返回 `task`。
     """
-    # TODO: 实现 PATCH 部分更新逻辑
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 patch_task",
-    )
+    task = TASKS_DB.get(task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one field must be provided for update",
+        )
+
+    non_nullable_fields = {"title", "description", "status", "priority", "tags", "subtasks"}
+    null_violations = [
+        field
+        for field, value in update_data.items()
+        if field in non_nullable_fields and value is None
+    ]
+    if null_violations:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Non-nullable field(s) cannot be null: {', '.join(null_violations)}",
+        )
+
+    task.update(update_data)
+    task["updated_at"] = _now_utc()
+    return task
 
 
 @app.delete(
@@ -255,11 +305,13 @@ def delete_task(
         1. 检查 `task_id` 是否在 `TASKS_DB` 中，不存在抛出 404 `HTTPException`。
         2. 从 `TASKS_DB` 删除该任务，返回 `Response(status_code=status.HTTP_204_NO_CONTENT)`。
     """
-    # TODO: 查找并删除任务，不存在抛出 404，成功返回 Response(status_code=204)
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="TODO: 请完成 delete_task",
-    )
+    if task_id not in TASKS_DB:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Task {task_id} not found",
+        )
+    del TASKS_DB[task_id]
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 if __name__ == "__main__":
